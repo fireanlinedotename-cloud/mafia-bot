@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Мини-игры</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --text: var(--tg-theme-text-color, #111111);
+    --hint: var(--tg-theme-hint-color, #7a7a7a);
+    --btn: var(--tg-theme-button-color, #2481cc);
+    --btntext: var(--tg-theme-button-text-color, #ffffff);
+    --card: var(--tg-theme-secondary-bg-color, #f0f0f4);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #app { max-width: 460px; margin: 0 auto; padding: 16px; user-select: none; }
+  h1 { font-size: 24px; margin: 8px 0 4px; }
+  .hint { color: var(--hint); font-size: 14px; margin: 4px 0 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { background: var(--card); border: 0; border-radius: 16px; padding: 18px 12px; color: var(--text);
+    text-align: center; font-size: 15px; cursor: pointer; }
+  .card .ic { font-size: 40px; display: block; margin-bottom: 6px; }
+  .card b { display: block; font-size: 17px; }
+  .card span.d { color: var(--hint); font-size: 13px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .top div { background: var(--card); border-radius: 12px; padding: 6px 12px; font-size: 13px; color: var(--hint); }
+  .top b { display: block; font-size: 18px; color: var(--text); }
+  button.btn { background: var(--btn); color: var(--btntext); border: 0; border-radius: 12px; padding: 10px 14px;
+    font-size: 15px; cursor: pointer; }
+  button.btn.alt { background: var(--card); color: var(--text); }
+  .board { touch-action: none; }
+  .b4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; background: var(--card); padding: 8px;
+    border-radius: 14px; aspect-ratio: 1; }
+  .tile { border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 700;
+    font-size: 26px; color: #fff; background: rgba(127,127,127,.15); }
+  .tile.big { font-size: 20px; }
+  .mines { display: grid; gap: 3px; background: var(--card); padding: 6px; border-radius: 12px; }
+  .cell { aspect-ratio: 1; border: 0; border-radius: 6px; font-size: 18px; font-weight: 700; padding: 0;
+    background: var(--btn); color: var(--btntext); }
+  .cell.open { background: rgba(127,127,127,.18); color: var(--text); }
+  .cell.bad { background: #e5484d; }
+  .mem { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .mc { aspect-ratio: 1; border: 0; border-radius: 12px; font-size: 32px; background: var(--btn); color: var(--btntext); }
+  .mc.up { background: var(--card); color: var(--text); }
+  .mc.ok { background: #3ba55d; color: #fff; }
+  canvas { width: 100%; background: var(--card); border-radius: 14px; touch-action: none; display: block; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; max-width: 220px; margin-left: auto; margin-right: auto; }
+  .pad button { padding: 14px 0; }
+  .msg { text-align: center; font-size: 16px; margin: 12px 0; min-height: 24px; }
+  .row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="/app/games.js"></script>
+<script>
+(function () {
+  "use strict";
+  var G = window.Games;
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var app = document.getElementById("app");
+  var cleanup = null;
+
+  try {
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
+    }
+  } catch (e) {}
+
+  function buzz(kind) {
+    try { if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred(kind || "light"); } catch (e) {}
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // Рекорды хранятся в облаке Telegram (CloudStorage), а если его нет — в localStorage.
+  var cloud = !!(tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9"));
+  var store = {
+    get: function (key) {
+      return new Promise(function (resolve) {
+        if (cloud) {
+          try { tg.CloudStorage.getItem(key, function (err, v) { resolve(err ? null : v); }); return; } catch (e) {}
+        }
+        try { resolve(window.localStorage.getItem(key)); } catch (e) { resolve(null); }
+      });
+    },
+    set: function (key, value) {
+      if (cloud) { try { tg.CloudStorage.setItem(key, String(value)); return; } catch (e) {} }
+      try { window.localStorage.setItem(key, String(value)); } catch (e) {}
+    },
+  };
+
+  function setBack(show) {
+    try {
+      if (!tg || !tg.BackButton) return;
+      if (show) { tg.BackButton.show(); } else { tg.BackButton.hide(); }
+    } catch (e) {}
+  }
+  try { if (tg && tg.BackButton) tg.BackButton.onClick(showMenu); } catch (e) {}
+
+  function leave() { if (cleanup) { cleanup(); cleanup = null; } }
+
+  var GAMES = [
+    { id: "2048", icon: "🔢", title: "2048", desc: "Сливай плитки", run: play2048 },
+    { id: "mines", icon: "💣", title: "Сапёр", desc: "Найди все мины", run: playMines },
+    { id: "memory", icon: "🧠", title: "Память", desc: "Найди пары", run: playMemory },
+    { id: "snake", icon: "🐍", title: "Змейка", desc: "Не врежься", run: playSnake },
+  ];
+
+  function showMenu() {
+    leave();
+    setBack(false);
+    var user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+    var hello = user && user.first_name ? "Привет, " + esc(user.first_name) + "! " : "";
+    app.innerHTML = "<h1>🎮 Мини-игры</h1><p class='hint'>" + hello + "Выбирай и играй.</p><div class='grid'>" +
+      GAMES.map(function (g) {
+        return "<button class='card' data-id='" + g.id + "'><span class='ic'>" + g.icon + "</span><b>" +
+          g.title + "</b><span class='d'>" + g.desc + "</span></button>";
+      }).join("") + "</div>";
+    Array.prototype.forEach.call(app.querySelectorAll(".card"), function (el) {
+      el.addEventListener("click", function () {
+        var g = GAMES.filter(function (x) { return x.id === el.getAttribute("data-id"); })[0];
+        leave();
+        setBack(true);
+        buzz("light");
+        g.run();
+      });
+    });
+  }
+
+  function topbar(scoreLabel) {
+    return "<div class='top'><div>" + scoreLabel + "<b id='score'>0</b></div><div>Рекорд<b id='best'>–</b></div>" +
+      "<button class='btn alt' id='again'>↻</button></div>";
+  }
+  function setText(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
+
+  // ---------- 2048 ----------
+  function play2048() {
+    var board, score, best = 0, over;
+    app.innerHTML = topbar("Счёт") + "<div id='b' class='board b4'></div><div class='msg' id='msg'></div>" +
+      "<p class='hint' style='text-align:center'>Свайпай по полю или жми стрелки</p>";
+    var el = document.getElementById("b");
+    function color(v) { return "hsl(" + ((Math.log2(v) * 37 + 200) % 360) + " 62% 52%)"; }
+    function draw() {
+      el.innerHTML = board.map(function (v) {
+        return v ? "<div class='tile" + (v >= 1024 ? " big" : "") + "' style='background:" + color(v) + "'>" + v + "</div>"
+                 : "<div class='tile'></div>";
+      }).join("");
+      setText("score", score);
+      setText("best", best || "–");
+    }
+    function reset() { board = G.new2048(Math.random); score = 0; over = false; setText("msg", ""); draw(); }
+    function mv(dir) {
+      if (over) return;
+      var r = G.move2048(board, dir);
+      if (!r.moved) return;
+      board = G.addTile(r.board, Math.random);
+      score += r.gained;
+      if (score > best) { best = score; store.set("best2048", best); }
+      buzz("light");
+      draw();
+      if (!G.canMove2048(board)) { over = true; setText("msg", "Ходов больше нет 😔 Счёт: " + score); buzz("heavy"); }
+    }
+    var sx = 0, sy = 0;
+    function ts(e) { var t = e.touches[0]; sx = t.clientX; sy = t.clientY; }
+    function te(e) {
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+      mv(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+    }
+    function key(e) {
+      var m = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }[e.key];
+      if (m) { e.preventDefault(); mv(m); }
+    }
+    el.addEventListener("touchstart", ts, { passive: true });
+    el.addEventListener("touchend", te, { passive: true });
+    document.addEventListener("keydown", key);
+    document.getElementById("again").addEventListener("click", reset);
+    cleanup = function () { document.removeEventListener("keydown", key); };
+    store.get("best2048").then(function (v) { best = +v || 0; draw(); });
+    reset();
+  }
+
+  // ---------- Сапёр ----------
+  function playMines() {
+    var W = 9, H = 9, M = 10, st, flagMode = false;
+    app.innerHTML = topbar("Флажки") +
+      "<div id='f' class='mines' style='grid-template-columns:repeat(" + W + ",1fr)'></div>" +
+      "<div class='msg' id='msg'></div><div class='row'><button class='btn alt' id='mode'>🚩 Флажок: выкл</button></div>" +
+      "<p class='hint' style='text-align:center'>Включи «Флажок» и отмечай мины. Первый ход всегда безопасный.</p>";
+    var el = document.getElementById("f");
+    var COLORS = ["", "#2f6fed", "#2e9d4e", "#e5484d", "#6b3fa0", "#b9770e", "#0e8a8a", "#222", "#777"];
+    function draw() {
+      var html = "";
+      for (var i = 0; i < W * H; i++) {
+        var cls = "cell", txt = "", style = "";
+        if (st.open[i]) {
+          cls += " open";
+          if (st.mine[i]) { txt = "💣"; if (i === st.boom) cls += " bad"; }
+          else { var n = G.around(st, i); if (n) { txt = n; style = "color:" + COLORS[n]; } }
+        } else if (st.over && st.mine && st.mine[i] && !st.flag[i]) { cls += " open"; txt = "💣"; }
+        else if (st.flag[i]) txt = "🚩";
+        html += "<button class='" + cls + "' data-i='" + i + "' style='" + style + "'>" + txt + "</button>";
+      }
+      el.innerHTML = html;
+      setText("score", G.flagsLeft(st));
+      setText("msg", st.won ? "Победа! 🎉" : st.over ? "Бум! 💥 Попробуй ещё" : "");
+    }
+    function reset() { st = G.newMinesweeper(W, H, M); draw(); }
+    function act(i, flag) {
+      if (st.over) return;
+      if (flag) G.toggleFlag(st, i); else G.reveal(st, i, Math.random);
+      buzz(st.over ? (st.won ? "medium" : "heavy") : "light");
+      draw();
+    }
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest(".cell") : null;
+      if (b) act(+b.getAttribute("data-i"), flagMode);
+    });
+    el.addEventListener("contextmenu", function (e) {
+      var b = e.target.closest ? e.target.closest(".cell") : null;
+      if (b) { e.preventDefault(); act(+b.getAttribute("data-i"), true); }
+    });
+    document.getElementById("mode").addEventListener("click", function () {
+      flagMode = !flagMode;
+      this.textContent = "🚩 Флажок: " + (flagMode ? "вкл" : "выкл");
+    });
+    document.getElementById("again").addEventListener("click", reset);
+    setText("best", M + " мин");
+    reset();
+  }
+
+  // ---------- Память ----------
+  function playMemory() {
+    var SYMBOLS = ["🍎", "🚀", "🎲", "🐱", "🌵", "🎧", "🍕", "⚽"];
+    var deck, up, matched, moves, lock, best = 0;
+    app.innerHTML = topbar("Ходы") + "<div id='m' class='mem'></div><div class='msg' id='msg'></div>";
+    var el = document.getElementById("m");
+    function draw() {
+      el.innerHTML = deck.map(function (s, i) {
+        var shown = up.indexOf(i) >= 0 || matched[i];
+        return "<button class='mc" + (matched[i] ? " ok" : shown ? " up" : "") + "' data-i='" + i + "'>" +
+          (shown ? s : "?") + "</button>";
+      }).join("");
+      setText("score", moves);
+      setText("best", best || "–");
+    }
+    function reset() {
+      deck = G.newDeck(SYMBOLS, Math.random); up = []; matched = {}; moves = 0; lock = false;
+      setText("msg", ""); draw();
+    }
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest(".mc") : null;
+      if (!b || lock) return;
+      var i = +b.getAttribute("data-i");
+      if (matched[i] || up.indexOf(i) >= 0) return;
+      up.push(i); buzz("light"); draw();
+      if (up.length < 2) return;
+      moves++;
+      if (deck[up[0]] === deck[up[1]]) {
+        matched[up[0]] = matched[up[1]] = true; up = []; buzz("medium"); draw();
+        if (Object.keys(matched).length === deck.length) {
+          setText("msg", "Все пары найдены за " + moves + " ходов! 🎉");
+          if (!best || moves < best) { best = moves; store.set("bestMemory", best); }
+          draw();
+        }
+      } else {
+        lock = true; draw();
+        setTimeout(function () { up = []; lock = false; draw(); }, 700);
+      }
+    });
+    document.getElementById("again").addEventListener("click", reset);
+    store.get("bestMemory").then(function (v) { best = +v || 0; draw(); });
+    reset();
+  }
+
+  // ---------- Змейка ----------
+  function playSnake() {
+    var N = 16, st, timer = null, best = 0;
+    app.innerHTML = topbar("Счёт") + "<canvas id='c'></canvas><div class='msg' id='msg'></div>" +
+      "<div class='pad'><span></span><button class='btn alt' data-d='up'>▲</button><span></span>" +
+      "<button class='btn alt' data-d='left'>◀</button><button class='btn alt' data-d='down'>▼</button>" +
+      "<button class='btn alt' data-d='right'>▶</button></div>";
+    var canvas = document.getElementById("c");
+    var size = Math.floor(Math.min(window.innerWidth - 32, 400) / N) * N || N * 16;
+    canvas.width = canvas.height = size;
+    var ctx = canvas.getContext("2d");
+    var cell = size / N;
+    function draw() {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, size, size);
+      var cs = getComputedStyle(document.documentElement);
+      ctx.fillStyle = "#e5484d";
+      if (st.food) ctx.fillRect(st.food.x * cell + 2, st.food.y * cell + 2, cell - 4, cell - 4);
+      st.snake.forEach(function (c, i) {
+        ctx.fillStyle = i === 0 ? "#2e9d4e" : "#4cc26d";
+        ctx.fillRect(c.x * cell + 1, c.y * cell + 1, cell - 2, cell - 2);
+      });
+      setText("score", st.score);
+      setText("best", best || "–");
+      void cs;
+    }
+    function tick() {
+      G.step(st, Math.random);
+      if (st.score > best) { best = st.score; store.set("bestSnake", best); }
+      draw();
+      if (st.over) { stop(); setText("msg", "Игра окончена. Счёт: " + st.score); buzz("heavy"); }
+    }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+    function reset() { stop(); st = G.newSnake(N, N, Math.random); setText("msg", ""); draw(); timer = setInterval(tick, 140); }
+    var DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    function go(name) { var d = DIRS[name]; if (d && st) G.turn(st, d[0], d[1]); }
+    Array.prototype.forEach.call(app.querySelectorAll(".pad button"), function (b) {
+      b.addEventListener("click", function () { go(b.getAttribute("data-d")); buzz("light"); });
+    });
+    var sx = 0, sy = 0;
+    canvas.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    canvas.addEventListener("touchend", function (e) {
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+      go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+    }, { passive: true });
+    function key(e) {
+      var m = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }[e.key];
+      if (m) { e.preventDefault(); go(m); }
+    }
+    document.addEventListener("keydown", key);
+    document.getElementById("again").addEventListener("click", reset);
+    cleanup = function () { stop(); document.removeEventListener("keydown", key); };
+    store.get("bestSnake").then(function (v) { best = +v || 0; });
+    reset();
+  }
+
+  showMenu();
+})();
+</script>
+</body>
+</html>
