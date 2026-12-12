@@ -13,7 +13,7 @@ from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ChatMemberStatus, ChatType, ParseMode
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (BotCommand, CallbackQuery, ChatPermissions, FSInputFile,
                            InlineKeyboardMarkup, Message)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -41,6 +41,7 @@ VOTE_SECONDS = env_int("VOTE_SECONDS", 45)
 SOFT_START = os.getenv("SOFT_START", "0") == "1"
 DB_PATH = os.getenv("DB_PATH", "mafia.db")
 MANIAC_MIN_PLAYERS = env_int("MANIAC_MIN_PLAYERS", 8)  # 0 или большое число — без маньяка
+LOVER_MIN_PLAYERS = env_int("LOVER_MIN_PLAYERS", 9)  # 0 — без любовницы
 LAST_BREATH = os.getenv("LAST_BREATH", "1") == "1"  # «последний вздох» выбывшего
 LAST_VOTE_SECONDS = env_int("LAST_VOTE_SECONDS", 20)
 LAST_WRITE_SECONDS = env_int("LAST_WRITE_SECONDS", 45)
@@ -208,6 +209,9 @@ def role_intro(game: Game, p: Player) -> str:
         text += ("Ты играешь сам за себя. Каждую ночь убиваешь одного игрока. Комиссар увидит тебя как "
                  "«не мафию». Ты побеждаешь, если мафии не осталось, а живых — ты и не больше одного "
                  "другого игрока.")
+    elif p.role == Role.LOVER:
+        text += ("Ты играешь за город. Каждую ночь навещаешь одного игрока — и он не может выполнить своё "
+                 "ночное действие. Два раза подряд к одному и тому же ходить нельзя.")
     else:
         text += "Ночью ты спишь. Днём вычисляй мафию и голосуй."
     return text
@@ -219,7 +223,7 @@ def roles_summary(game: Game) -> str:
     for p in game.players.values():
         counts[p.role] = counts.get(p.role, 0) + 1
     parts = []
-    for role in (Role.MAFIA, Role.MANIAC, Role.COMMISSAR, Role.DOCTOR, Role.CIVILIAN):
+    for role in (Role.MAFIA, Role.MANIAC, Role.COMMISSAR, Role.DOCTOR, Role.LOVER, Role.CIVILIAN):
         if counts.get(role):
             parts.append(f"{ROLE_TITLES[role]} — {counts[role]}")
     return "Роли в игре: " + ", ".join(parts)
@@ -251,6 +255,8 @@ def night_prompt(p: Player) -> str:
         return "🕵️ <b>Комиссар, кого проверим этой ночью?</b>"
     if p.role == Role.MANIAC:
         return "🔪 <b>Маньяк, кого убьёшь этой ночью?</b>"
+    if p.role == Role.LOVER:
+        return "💋 <b>Любовница, к кому придёшь этой ночью?</b>"
     return "💉 <b>Доктор, кого спасаем этой ночью?</b>"
 
 
@@ -290,8 +296,31 @@ async def phase_timer(bot: Bot, game: Game, token: int, seconds: int, action) ->
             log.exception("ошибка в таймере фазы")
 
 
+async def deliver_night_reports(bot: Bot, game: Game) -> None:
+    """Личные итоги ночи: кого навестила любовница и результат проверки комиссара."""
+    blocked = game.players.get(game.lover_target) if game.lover_target is not None else None
+    if blocked:
+        note = "💋 Этой ночью к тебе наведалась любовница."
+        if blocked.role in (Role.MAFIA, Role.COMMISSAR, Role.DOCTOR, Role.MANIAC):
+            note += " Твоё ночное действие не сработало."
+        try:
+            await bot.send_message(blocked.id, note)
+        except TelegramAPIError:
+            pass
+    if game.has_role(Role.LOVER):  # без любовницы комиссар получает результат сразу
+        report = game.check_report()
+        if report:
+            commissar, target, is_mafia = report
+            verdict = "МАФИЯ 🔫" if is_mafia else "не мафия ✅"
+            try:
+                await bot.send_message(commissar.id, f"🕵️ Результат проверки: <b>{html.escape(target.name)}</b> — {verdict}")
+            except TelegramAPIError:
+                pass
+
+
 async def end_night(bot: Bot, game: Game) -> None:
     victims = game.resolve_night()
+    await deliver_night_reports(bot, game)
     game.begin_day()
     if not victims:
         news = "Этой ночью никто не погиб."
@@ -573,22 +602,34 @@ RULES = (
     "Статистика: /stats, рейтинг: /top.\n\n"
     "Роли: 4–6 игроков — 1 мафия и комиссар; 7–9 — 2 мафии, комиссар и доктор; 10+ — 3 мафии.\n"
     "🔪 От 8 игроков появляется маньяк: он играет сам за себя и убивает каждую ночь. "
-    "Побеждает, если мафии не осталось, а живых — он и не больше одного другого игрока."
+    "Побеждает, если мафии не осталось, а живых — он и не больше одного другого игрока.\n"
+    "💋 От 9 игроков появляется любовница (играет за город): каждую ночь она навещает одного игрока, "
+    "и тот не может выполнить своё ночное действие."
 )
+
+
+def group_link() -> str:
+    """Ссылка «добавить бота в группу»: сразу просит нужные права админа и при добавлении запускает набор."""
+    return f"https://t.me/{BOT_USERNAME}?startgroup=play&admin=restrict_members"
+
+
+def play_markup() -> InlineKeyboardMarkup | None:
+    if not BOT_USERNAME:
+        return None
+    b = InlineKeyboardBuilder()
+    b.button(text="🎲 Сыграть с друзьями", url=group_link())
+    return b.as_markup()
 
 
 @router.message(CommandStart(), F.chat.type == ChatType.PRIVATE)
 async def cmd_start(message: Message) -> None:
-    b = InlineKeyboardBuilder()
-    if BOT_USERNAME:
-        b.button(text="➕ Добавить в группу", url=f"https://t.me/{BOT_USERNAME}?startgroup=true")
     await message.answer(
         "👋 Привет! Я веду игру в мафию в групповых чатах.\n\n"
-        "1. Добавь меня в группу.\n2. Напиши там /game.\n"
-        "3. Все, кто хочет играть, жмут «Присоединиться». Мои сообщения в личку должны быть разрешены, "
-        "поэтому один раз нажми здесь Start — ты уже это сделал 😉\n\n"
+        "Нажми кнопку ниже, выбери группу — я сам запущу набор игроков. "
+        "Остальным участникам нужно будет нажать «Присоединиться» и один раз открыть меня, чтобы я мог "
+        "прислать роль в личку.\n\n"
         "Правила: /rules",
-        reply_markup=b.as_markup() if BOT_USERNAME else None,
+        reply_markup=play_markup(),
     )
 
 
@@ -597,19 +638,31 @@ async def cmd_rules(message: Message) -> None:
     await message.answer(RULES)
 
 
-@router.message(Command("game"))
-async def cmd_game(message: Message, bot: Bot) -> None:
-    if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
-        await message.answer("Мафия играется в группах. Добавь меня в чат с друзьями и напиши там /game.")
-        return
+async def open_lobby(message: Message) -> None:
     if message.chat.id in games:
         await message.reply("В этом чате игра уже идёт или собирается. Остановить: /cancel")
         return
     game = Game(chat_id=message.chat.id, host_id=message.from_user.id, soft_start=SOFT_START,
-                maniac_min=MANIAC_MIN_PLAYERS or 10**6)
+                maniac_min=MANIAC_MIN_PLAYERS or 10**6, lover_min=LOVER_MIN_PLAYERS or 10**6)
     games[message.chat.id] = game
     msg = await message.answer(lobby_text(game), reply_markup=lobby_markup())
     game.lobby_message_id = msg.message_id
+
+
+@router.message(Command("game"))
+async def cmd_game(message: Message, bot: Bot) -> None:
+    if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
+        await message.answer("Мафия играется в группах. Нажми кнопку — выберешь чат с друзьями, "
+                             "а набор игроков я запущу сам.", reply_markup=play_markup())
+        return
+    await open_lobby(message)
+
+
+@router.message(CommandStart(), F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP}))
+async def cmd_start_group(message: Message, command: CommandObject) -> None:
+    """Бота добавили в группу по кнопке «Сыграть с друзьями» — сразу открываем набор."""
+    if command.args == "play":
+        await open_lobby(message)
 
 
 @router.message(Command("cancel"))
@@ -713,8 +766,13 @@ async def cb_night(cb: CallbackQuery, bot: Bot) -> None:
                     except TelegramAPIError:
                         pass
         elif me.role == Role.COMMISSAR:
-            verdict = "МАФИЯ 🔫" if target.role == Role.MAFIA else "не мафия ✅"
-            result = f"🕵️ Результат проверки: <b>{html.escape(target.name)}</b> — {verdict}"
+            if game.has_role(Role.LOVER):  # любовница может сорвать проверку, поэтому результат придёт утром
+                result = f"🕵️ Проверяем: <b>{html.escape(target.name)}</b>. Результат узнаешь утром."
+            else:
+                verdict = "МАФИЯ 🔫" if target.role == Role.MAFIA else "не мафия ✅"
+                result = f"🕵️ Результат проверки: <b>{html.escape(target.name)}</b> — {verdict}"
+        elif me.role == Role.LOVER:
+            result = f"💋 Этой ночью ты навестишь: <b>{html.escape(target.name)}</b>"
         elif me.role == Role.MANIAC:
             result = f"🔪 Жертва выбрана: <b>{html.escape(target.name)}</b>"
         else:
