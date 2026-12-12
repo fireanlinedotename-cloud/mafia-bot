@@ -76,6 +76,10 @@ class Game:
     soft_start: bool = False  # в первую ночь мафия никого не убивает
     maniac_min: int = 8  # с какого числа игроков в игре есть маньяк
     lover_min: int = 9  # с какого числа игроков в игре есть любовница
+    night_seconds: int = 60
+    day_seconds: int = 120
+    vote_seconds: int = 45
+    last_breath: bool = True  # «последний вздох» выбывшего
     players: dict[int, Player] = field(default_factory=dict)
     phase: Phase = Phase.LOBBY
     round: int = 0  # номер текущей ночи/дня
