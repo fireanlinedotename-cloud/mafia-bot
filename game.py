@@ -18,6 +18,7 @@ class Role(str, Enum):
     COMMISSAR = "commissar"
     DOCTOR = "doctor"
     MANIAC = "maniac"
+    LOVER = "lover"
 
 
 class Phase(str, Enum):
@@ -35,16 +36,17 @@ ROLE_TITLES = {
     Role.COMMISSAR: "🕵️ Комиссар",
     Role.DOCTOR: "💉 Доктор",
     Role.MANIAC: "🔪 Маньяк",
+    Role.LOVER: "💋 Любовница",
 }
 
 
-def roles_for(n: int, maniac_min: int = 8) -> list[Role]:
+def roles_for(n: int, maniac_min: int = 8, lover_min: int = 9) -> list[Role]:
     """Набор ролей под число игроков.
 
     4–6 игроков: 1 мафия, комиссар, остальные мирные
     7–9 игроков: 2 мафии, комиссар, доктор, остальные мирные
     10+ игроков: 3 мафии, комиссар, доктор, остальные мирные
-    От maniac_min игроков одного мирного заменяет маньяк.
+    От maniac_min игроков одного мирного заменяет маньяк, от lover_min — ещё одного любовница.
     """
     if n < 2:
         raise ValueError("Нужно минимум 2 игрока")
@@ -54,6 +56,7 @@ def roles_for(n: int, maniac_min: int = 8) -> list[Role]:
     maniac = 1 if n >= maniac_min else 0
     roles = [Role.MAFIA] * mafia + [Role.COMMISSAR] * commissar + [Role.DOCTOR] * doctor
     roles += [Role.MANIAC] * maniac
+    roles += [Role.LOVER] * (1 if n >= lover_min else 0)
     roles += [Role.CIVILIAN] * (n - len(roles))
     return roles
 
@@ -72,6 +75,7 @@ class Game:
     host_id: int
     soft_start: bool = False  # в первую ночь мафия никого не убивает
     maniac_min: int = 8  # с какого числа игроков в игре есть маньяк
+    lover_min: int = 9  # с какого числа игроков в игре есть любовница
     players: dict[int, Player] = field(default_factory=dict)
     phase: Phase = Phase.LOBBY
     round: int = 0  # номер текущей ночи/дня
@@ -93,8 +97,13 @@ class Game:
     check_target: int | None = None
     heal_target: int | None = None
     maniac_target: int | None = None
+    lover_target: int | None = None  # кого навещает любовница этой ночью
+    lover_last: int | None = None  # кого навещала в прошлую ночь
     votes: dict[int, int] = field(default_factory=dict)  # голосующий -> цель (0 = никого)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def has_role(self, role: Role) -> bool:
+        return any(p.role == role for p in self.players.values())
 
     # ---------- выборки ----------
     def alive(self) -> list[Player]:
@@ -106,7 +115,7 @@ class Game:
     # ---------- старт ----------
     def start(self) -> None:
         ids = list(self.players)
-        roles = roles_for(len(ids), self.maniac_min)
+        roles = roles_for(len(ids), self.maniac_min, self.lover_min)
         random.shuffle(roles)
         for pid, role in zip(ids, roles):
             self.players[pid].role = role
@@ -122,6 +131,8 @@ class Game:
         self.check_target = None
         self.heal_target = None
         self.maniac_target = None
+        self.lover_last = self.lover_target
+        self.lover_target = None
 
     def begin_day(self) -> None:
         self.phase = Phase.DAY
@@ -142,6 +153,8 @@ class Game:
             return [p for p in alive if p.id != player.id]
         if player.role == Role.DOCTOR:
             return alive
+        if player.role == Role.LOVER:
+            return [p for p in alive if p.id != player.id and p.id != self.lover_last]
         return []
 
     def night_action(self, pid: int, target_id: int) -> str | None:
@@ -174,9 +187,28 @@ class Game:
             if target_id == pid:
                 return "Себя убивать не нужно"
             self.maniac_target = target_id
+        elif me.role == Role.LOVER:
+            if self.lover_target is not None:
+                return "Сегодня ты уже выбрала"
+            if target_id == pid:
+                return "К себе в гости не ходят"
+            if target_id == self.lover_last:
+                return "Два раза подряд к одному и тому же нельзя"
+            self.lover_target = target_id
         else:
             return "Тебе не нужно ничего выбирать"
         return None
+
+    def check_report(self) -> tuple[Player, Player, bool] | None:
+        """Результат проверки комиссара: (комиссар, проверенный, мафия ли он) или None, если сорвана/не было."""
+        commissar = next((p for p in self.players.values() if p.role == Role.COMMISSAR), None)
+        if commissar is None or self.check_target is None or self.is_blocked(commissar.id):
+            return None
+        target = self.players[self.check_target]
+        return commissar, target, target.role == Role.MAFIA
+
+    def is_blocked(self, pid: int) -> bool:
+        return self.lover_target is not None and self.lover_target == pid
 
     def night_done(self) -> bool:
         if any(p.id not in self.mafia_votes for p in self.alive_by(Role.MAFIA)):
@@ -187,26 +219,35 @@ class Game:
             return False
         if self.alive_by(Role.MANIAC) and self.maniac_target is None:
             return False
+        lovers = self.alive_by(Role.LOVER)
+        if lovers and self.lover_target is None and self.night_targets(lovers[0]):
+            return False
         return True
 
     def resolve_night(self) -> list[Player]:
         """Подводит итог ночи, возвращает погибших (0–2 человека).
 
         Мафия и маньяк убивают независимо друг от друга. Доктор защищает
-        выбранного игрока от любого из них.
+        выбранного игрока от любого из них. Игрок, которого навестила любовница,
+        в эту ночь ничего не делает: его выбор не засчитывается.
         """
         if self.soft_start and self.round == 1:
             return []
+        blocked = self.players.get(self.lover_target) if self.lover_target is not None else None
+        blocked_role = blocked.role if blocked else None
+        mafia_votes = {k: v for k, v in self.mafia_votes.items() if blocked is None or k != blocked.id}
+        maniac_target = None if blocked_role == Role.MANIAC else self.maniac_target
+        heal_target = None if blocked_role == Role.DOCTOR else self.heal_target
         targets: list[int] = []
-        if self.mafia_votes:
-            counts = Counter(self.mafia_votes.values())
+        if mafia_votes:
+            counts = Counter(mafia_votes.values())
             top = max(counts.values())
             targets.append(random.choice([t for t, c in counts.items() if c == top]))
-        if self.maniac_target is not None:
-            targets.append(self.maniac_target)
+        if maniac_target is not None:
+            targets.append(maniac_target)
         victims: list[Player] = []
         for tid in dict.fromkeys(targets):  # без повторов, порядок сохраняется
-            if tid == self.heal_target:
+            if tid == heal_target:
                 continue
             victim = self.players[tid]
             if victim.alive:
