@@ -52,6 +52,7 @@ M.LAST_VOTE_SECONDS = M.LAST_WRITE_SECONDS = 3600
 M.BOT_ID = 1
 M.STATS = Stats(os.path.join(tempfile.mkdtemp(), "t.db"))
 outcomes = {}
+seen_lover = []
 seen = {"yes": 0, "no": 0, "delivered": 0, "write_timeout": 0, "truncated": 0}
 
 
@@ -63,6 +64,8 @@ async def play(n, soft=False, can_restrict=True, use_skip=False):
         g.players[i] = G.Player(i, f"P<{i}>&")
     async with g.lock:
         await M.launch_game(bot, g)
+    if g.has_role(G.Role.LOVER):
+        seen_lover.append(n)
 
     for _ in range(300):
         if -1 not in M.games:
@@ -236,8 +239,120 @@ def test_maniac():
     assert g.night_action(2, 1) is not None
 
 
+def test_lover():
+    R = G.Role
+    for n in range(2, 25):
+        r = G.roles_for(n)
+        assert r.count(R.LOVER) == (1 if n >= 9 else 0), n
+        assert G.roles_for(n, lover_min=10**6).count(R.LOVER) == 0
+        assert len(r) == n
+
+    # любовница блокирует мафию: убийства нет
+    g = mk([R.MAFIA, R.CIVILIAN, R.CIVILIAN, R.CIVILIAN, R.LOVER])
+    g.begin_night()
+    assert g.night_action(1, 2) is None and g.night_action(5, 1) is None
+    assert g.night_done() and g.resolve_night() == []
+
+    # блокирует одного из двух мафиози: голос второго работает
+    g = mk([R.MAFIA, R.MAFIA, R.CIVILIAN, R.CIVILIAN, R.CIVILIAN, R.LOVER])
+    g.begin_night()
+    g.night_action(1, 3); g.night_action(2, 4); g.night_action(6, 1)
+    assert [p.id for p in g.resolve_night()] == [4]
+
+    # блокирует доктора: защита не работает
+    g = mk([R.MAFIA, R.DOCTOR, R.CIVILIAN, R.CIVILIAN, R.LOVER])
+    g.begin_night()
+    g.night_action(1, 3); g.night_action(2, 3); g.night_action(5, 2)
+    assert [p.id for p in g.resolve_night()] == [3]
+
+    # доктор не заблокирован — защита работает
+    g = mk([R.MAFIA, R.DOCTOR, R.CIVILIAN, R.CIVILIAN, R.LOVER])
+    g.begin_night()
+    g.night_action(1, 3); g.night_action(2, 3); g.night_action(5, 4)
+    assert g.resolve_night() == []
+
+    # блокирует маньяка
+    g = mk([R.MAFIA, R.MANIAC, R.CIVILIAN, R.CIVILIAN, R.CIVILIAN, R.LOVER])
+    g.begin_night()
+    g.night_action(1, 3); g.night_action(2, 4); g.night_action(6, 2)
+    assert [p.id for p in g.resolve_night()] == [3]
+
+    # проверка комиссара: срывается, если его навестили
+    for blocked, expect in [(2, None), (3, "report")]:
+        g = mk([R.MAFIA, R.COMMISSAR, R.CIVILIAN, R.CIVILIAN, R.LOVER])
+        g.begin_night()
+        g.night_action(1, 4); g.night_action(2, 1); g.night_action(5, blocked)
+        g.resolve_night()
+        rep_ = g.check_report()
+        if expect is None:
+            assert rep_ is None
+        else:
+            assert rep_ is not None and rep_[0].id == 2 and rep_[1].id == 1 and rep_[2] is True
+
+    # нельзя навещать одного и того же две ночи подряд
+    g = mk([R.MAFIA, R.CIVILIAN, R.CIVILIAN, R.CIVILIAN, R.LOVER])
+    g.begin_night()
+    assert g.night_action(5, 2) is None
+    g.begin_night()
+    assert g.night_action(5, 2) is not None
+    assert 2 not in [p.id for p in g.night_targets(g.players[5])]
+    assert g.night_action(5, 3) is None
+    g.begin_night()
+    assert g.night_action(5, 2) is None          # через ночь снова можно
+
+    # любовнице некого навещать — ночь это не блокирует
+    g = mk([R.MAFIA, R.LOVER], alive={1, 2})
+    g.begin_night(); g.night_action(1, 2); g.night_action(2, 1)
+    g.begin_night()
+    g.night_action(1, 2)
+    assert g.night_targets(g.players[2]) == [] and g.night_done()
+
+    # любовница не может навестить себя
+    g = mk([R.MAFIA, R.CIVILIAN, R.CIVILIAN, R.LOVER])
+    g.begin_night()
+    assert g.night_action(4, 4) is not None
+    # любовница играет за город
+    assert G.Game.is_winner(G.Player(1, "x", R.LOVER), "city")
+    assert not G.Game.is_winner(G.Player(1, "x", R.LOVER), "mafia")
+
+
+async def test_group_button():
+    M.BOT_USERNAME = "mafia_test_bot"
+    link = M.group_link()
+    assert link.startswith("https://t.me/mafia_test_bot?startgroup=play")
+    assert "admin=restrict_members" in link
+    assert M.play_markup() is not None
+
+    sent = []
+
+    async def answer(text, **kw):
+        sent.append(text)
+        return types.SimpleNamespace(message_id=1)
+
+    def msg():
+        return types.SimpleNamespace(chat=types.SimpleNamespace(id=-77, type="supergroup"),
+                                     from_user=types.SimpleNamespace(id=5), answer=answer, reply=answer)
+
+    await M.cmd_start_group(msg(), types.SimpleNamespace(args=None))
+    assert -77 not in M.games                       # без параметра ничего не запускаем
+    await M.cmd_start_group(msg(), types.SimpleNamespace(args="play"))
+    assert -77 in M.games and M.games[-77].host_id == 5 and sent   # набор открылся сам
+    n = len(sent)
+    await M.cmd_start_group(msg(), types.SimpleNamespace(args="play"))
+    assert len(sent) == n + 1 and "уже" in sent[-1]  # второй раз — «игра уже идёт»
+    M.games.pop(-77)
+
+    # в личке /game предлагает кнопку
+    private = types.SimpleNamespace(chat=types.SimpleNamespace(id=5, type="private"),
+                                    from_user=types.SimpleNamespace(id=5), answer=answer)
+    await M.cmd_game(private, None)
+    assert "группах" in sent[-1]
+
+
 async def main():
     test_maniac()
+    test_lover()
+    await test_group_button()
     test_last_rules()
     for n in [3, 4, 5, 6, 7, 9, 10, 15]:
         for soft in (False, True):
@@ -258,6 +373,7 @@ async def main():
     total = M.STATS.top(100)
     assert total and all(r.wins <= r.games and r.mafia_wins <= r.mafia_games for r in total)
     assert seen["yes"] and seen["no"] and seen["delivered"] and seen["write_timeout"], seen
+    assert seen_lover, "в больших партиях должна встречаться любовница"
     assert outcomes.get("maniac") and outcomes.get("mafia") and outcomes.get("city"), outcomes
     print("OK:", seen, outcomes)
     for t in list(M._background):
