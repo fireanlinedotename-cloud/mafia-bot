@@ -6,8 +6,10 @@ import html
 import logging
 import os
 import random
+import time
 from pathlib import Path
 
+import aiohttp
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
@@ -62,6 +64,11 @@ def _webapp_url() -> str:
 
 
 WEBAPP_URL = _webapp_url()
+# Самопинг: бесплатный Render усыпляет сервис через 15 минут без входящих запросов,
+# поэтому бот сам раз в KEEPALIVE_INTERVAL секунд стучится на свой публичный адрес.
+KEEPALIVE_URL = os.getenv("KEEPALIVE_URL") or os.getenv("RENDER_EXTERNAL_URL") or ""
+KEEPALIVE_INTERVAL = max(30, env_int("KEEPALIVE_INTERVAL", 600))
+STARTED_AT = time.time()
 BOT_USERNAME = ""
 BOT_ID = 0
 STATS: Stats | None = None
@@ -1017,11 +1024,15 @@ def make_web_app() -> web.Application:
     async def health(_: web.Request) -> web.Response:
         return web.Response(text="Mafia bot is running")
 
+    async def health_json(_: web.Request) -> web.Response:
+        return web.json_response({"status": "ok", "games": len(games), "uptime_sec": int(time.time() - STARTED_AT)})
+
     async def index(_: web.Request) -> web.StreamResponse:
         return web.FileResponse(WEBAPP_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
     app = web.Application()
     app.router.add_get("/", health)
+    app.router.add_get("/health", health_json)
     app.router.add_get("/app", index)
     app.router.add_get("/app/", index)
     app.router.add_static("/app/", WEBAPP_DIR)  # games.js и прочие файлы Mini App
@@ -1037,6 +1048,19 @@ async def start_web() -> None:
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", port).start()
     log.info("web-сервер на порту %s", port)
+
+
+async def keepalive(url: str, interval: float) -> None:
+    """Регулярно обращается к собственному публичному адресу, чтобы Render не усыплял сервис."""
+    timeout = aiohttp.ClientTimeout(total=15)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        while True:
+            try:
+                async with session.get(url) as resp:
+                    await resp.read()
+            except Exception as e:  # noqa: BLE001 — сбой пинга не должен ронять бота
+                log.debug("самопинг не удался: %s", e)
+            await asyncio.sleep(interval)
 
 
 async def main() -> None:
@@ -1064,6 +1088,11 @@ async def main() -> None:
         except TelegramAPIError:
             log.warning("не удалось поставить кнопку меню Mini App")
     await start_web()
+    if env_int("PORT", 0) and KEEPALIVE_URL and os.getenv("KEEPALIVE", "1") == "1":
+        spawn(keepalive(KEEPALIVE_URL, KEEPALIVE_INTERVAL))
+        log.info("самопинг включён: %s каждые %s с", KEEPALIVE_URL, KEEPALIVE_INTERVAL)
+    else:
+        log.info("самопинг выключен (нет PORT или адреса сервиса)")
     log.info("бот @%s запущен (Mini App: %s)", BOT_USERNAME, WEBAPP_URL or "выключен")
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
 
