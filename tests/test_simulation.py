@@ -438,9 +438,48 @@ async def test_web():
         M.WEBAPP_URL = old
 
 
+async def test_keepalive():
+    from aiohttp import web as aweb
+    from aiohttp.test_utils import TestServer
+    hits = []
+
+    async def handler(request):
+        hits.append(request.path)
+        return aweb.Response(text="ok")
+
+    app = aweb.Application()
+    app.router.add_get("/", handler)
+    async with TestServer(app) as srv:
+        task = asyncio.create_task(M.keepalive(str(srv.make_url("/")), 0.05))
+        await asyncio.sleep(0.4)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    assert len(hits) >= 3, hits                 # сервис регулярно получает входящие запросы
+    # недоступный адрес не роняет цикл самопинга
+    task = asyncio.create_task(M.keepalive("http://127.0.0.1:9/", 0.05))
+    await asyncio.sleep(0.3)
+    assert not task.done()
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    # проверка здоровья отдаёт json
+    from aiohttp.test_utils import TestClient
+    async with TestClient(TestServer(M.make_web_app())) as c:
+        r = await c.get("/health")
+        data = await r.json()
+        assert r.status == 200 and data["status"] == "ok" and "uptime_sec" in data
+        assert (await c.head("/")).status == 200      # UptimeRobot по умолчанию шлёт HEAD
+
+
 async def main():
     test_settings()
     await test_web()
+    await test_keepalive()
     test_maniac()
     test_lover()
     await test_group_button()
