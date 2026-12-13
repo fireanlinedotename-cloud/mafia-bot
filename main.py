@@ -15,10 +15,11 @@ from aiogram.enums import ChatMemberStatus, ChatType, ParseMode
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (BotCommand, CallbackQuery, ChatPermissions, FSInputFile,
-                           InlineKeyboardMarkup, Message)
+                           InlineKeyboardMarkup, MenuButtonWebApp, Message, WebAppInfo)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from game import ROLE_TITLES, Game, Phase, Player, Role
+from settings import ChatSettings
 from stats import Stats
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -48,9 +49,23 @@ LAST_WRITE_SECONDS = env_int("LAST_WRITE_SECONDS", 45)
 LAST_MAX_CHARS = env_int("LAST_MAX_CHARS", 300)
 
 ASSETS = Path(__file__).parent / "assets"
+WEBAPP_DIR = Path(__file__).parent / "webapp"
+
+
+def _webapp_url() -> str:
+    """Адрес Mini App: WEBAPP_URL или автоматический адрес сервиса на Render (нужен https)."""
+    explicit = os.getenv("WEBAPP_URL", "").strip()
+    if explicit:
+        return explicit
+    base = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+    return f"{base}/app/" if base.startswith("https://") else ""
+
+
+WEBAPP_URL = _webapp_url()
 BOT_USERNAME = ""
 BOT_ID = 0
 STATS: Stats | None = None
+SETTINGS: ChatSettings | None = None
 
 router = Router()
 games: dict[int, Game] = {}
@@ -282,7 +297,7 @@ async def begin_night(bot: Bot, game: Game) -> None:
         except TelegramAPIError:
             log.warning("не удалось отправить ночное меню игроку %s", p.id)
 
-    spawn(phase_timer(bot, game, game.token, NIGHT_SECONDS, end_night))
+    spawn(phase_timer(bot, game, game.token, game.night_seconds, end_night))
 
 
 async def phase_timer(bot: Bot, game: Game, token: int, seconds: int, action) -> None:
@@ -336,7 +351,7 @@ async def end_night(bot: Bot, game: Game) -> None:
     if winner:
         await finish(bot, game, winner)
         return
-    if victims and LAST_BREATH:
+    if victims and game.last_breath:
         game.last_queue = [v.id for v in victims[1:]]
         await begin_last(bot, game, victims[0], after="discussion")
         return
@@ -347,12 +362,12 @@ async def start_discussion(bot: Bot, game: Game) -> None:
     game.begin_day()
     msg = await bot.send_message(
         game.chat_id,
-        f"💬 Обсуждайте! До голосования {DAY_SECONDS} сек. Если все готовы — жмите кнопку ниже.\n\n"
+        f"💬 Обсуждайте! До голосования {game.day_seconds} сек. Если все готовы — жмите кнопку ниже.\n\n"
         f"Живые ({len(game.alive())}):\n{alive_list(game)}",
         reply_markup=skip_markup(game),
     )
     game.day_message_id = msg.message_id
-    spawn(phase_timer(bot, game, game.token, DAY_SECONDS, begin_vote))
+    spawn(phase_timer(bot, game, game.token, game.day_seconds, begin_vote))
 
 
 # ---------------------------------------------------------------- последний вздох
@@ -499,7 +514,7 @@ def skip_markup(game: Game) -> InlineKeyboardMarkup:
 
 
 def vote_text(game: Game) -> str:
-    lines = [f"🗳 <b>Голосование, день {game.round}</b>", f"Время: {VOTE_SECONDS} сек. Кого изгоняем?", ""]
+    lines = [f"🗳 <b>Голосование, день {game.round}</b>", f"Время: {game.vote_seconds} сек. Кого изгоняем?", ""]
     by_target: dict[int, list[str]] = {}
     for voter_id, target_id in game.votes.items():
         by_target.setdefault(target_id, []).append(html.escape(game.players[voter_id].name))
@@ -531,7 +546,7 @@ async def begin_vote(bot: Bot, game: Game) -> None:
             pass
     msg = await bot.send_message(game.chat_id, vote_text(game), reply_markup=vote_markup(game))
     game.vote_message_id = msg.message_id
-    spawn(phase_timer(bot, game, game.token, VOTE_SECONDS, end_vote))
+    spawn(phase_timer(bot, game, game.token, game.vote_seconds, end_vote))
 
 
 async def end_vote(bot: Bot, game: Game) -> None:
@@ -556,7 +571,7 @@ async def end_vote(bot: Bot, game: Game) -> None:
     if winner:
         await finish(bot, game, winner)
         return
-    if executed and LAST_BREATH:
+    if executed and game.last_breath:
         game.last_queue = []
         await begin_last(bot, game, executed, after="night")
         return
@@ -599,7 +614,7 @@ RULES = (
     "Если все готовы раньше таймера, больше половины живых могут нажать «К голосованию».\n"
     "🕯 Когда игрок выбывает, живые решают голосованием, дать ли ему «последний вздох» — "
     "одно прощальное сообщение, которое бот прочитает в чате.\n"
-    "Статистика: /stats, рейтинг: /top.\n\n"
+    "Статистика: /stats, рейтинг: /top. Настройки чата (для админов): /settings.\n\n"
     "Роли: 4–6 игроков — 1 мафия и комиссар; 7–9 — 2 мафии, комиссар и доктор; 10+ — 3 мафии.\n"
     "🔪 От 8 игроков появляется маньяк: он играет сам за себя и убивает каждую ночь. "
     "Побеждает, если мафии не осталось, а живых — он и не больше одного другого игрока.\n"
@@ -618,6 +633,9 @@ def play_markup() -> InlineKeyboardMarkup | None:
         return None
     b = InlineKeyboardBuilder()
     b.button(text="🎲 Сыграть с друзьями", url=group_link())
+    if WEBAPP_URL:
+        b.button(text="🎮 Мини-игры", web_app=WebAppInfo(url=WEBAPP_URL))
+    b.adjust(1)
     return b.as_markup()
 
 
@@ -638,12 +656,111 @@ async def cmd_rules(message: Message) -> None:
     await message.answer(RULES)
 
 
+SETTING_TOGGLES = ("maniac", "lover", "last")
+SETTING_OPTIONS = {"night": (30, 60, 90), "day": (60, 120, 180), "vote": (30, 45, 60)}
+
+
+def default_settings() -> dict:
+    return {
+        "maniac": MANIAC_MIN_PLAYERS != 0,
+        "lover": LOVER_MIN_PLAYERS != 0,
+        "last": LAST_BREATH,
+        "night": NIGHT_SECONDS,
+        "day": DAY_SECONDS,
+        "vote": VOTE_SECONDS,
+    }
+
+
+def get_settings(chat_id: int) -> dict:
+    return SETTINGS.get(chat_id) if SETTINGS else default_settings()
+
+
+def toggle_setting(settings: dict, key: str) -> dict:
+    """Переключает флаг или переходит к следующему варианту времени."""
+    s = dict(settings)
+    if key in SETTING_TOGGLES:
+        s[key] = not s[key]
+    elif key in SETTING_OPTIONS:
+        options = SETTING_OPTIONS[key]
+        s[key] = options[(options.index(s[key]) + 1) % len(options)] if s[key] in options else options[0]
+    return s
+
+
+def settings_text(s: dict) -> str:
+    return (
+        "⚙️ <b>Настройки игры в этом чате</b>\n"
+        "Нажимай кнопки, чтобы переключать. Изменения работают со следующей партии.\n\n"
+        "Роли «маньяк» и «любовница» появляются, когда игроков хватает "
+        f"(маньяк — от {MANIAC_MIN_PLAYERS or 8}, любовница — от {LOVER_MIN_PLAYERS or 9})."
+    )
+
+
+def settings_markup(s: dict) -> InlineKeyboardMarkup:
+    onoff = lambda v: "вкл" if v else "выкл"  # noqa: E731
+    b = InlineKeyboardBuilder()
+    b.button(text=f"🔪 Маньяк: {onoff(s['maniac'])}", callback_data="set:maniac")
+    b.button(text=f"💋 Любовница: {onoff(s['lover'])}", callback_data="set:lover")
+    b.button(text=f"🕯 Последний вздох: {onoff(s['last'])}", callback_data="set:last")
+    b.button(text=f"🌙 Ночь: {s['night']} с", callback_data="set:night")
+    b.button(text=f"☀️ Обсуждение: {s['day']} с", callback_data="set:day")
+    b.button(text=f"🗳 Голосование: {s['vote']} с", callback_data="set:vote")
+    b.adjust(1, 1, 1, 3)
+    return b.as_markup()
+
+
+def new_game(chat_id: int, host_id: int) -> Game:
+    """Партия с настройками чата (или значениями по умолчанию)."""
+    s = get_settings(chat_id)
+    return Game(
+        chat_id=chat_id, host_id=host_id, soft_start=SOFT_START,
+        maniac_min=(MANIAC_MIN_PLAYERS or 8) if s["maniac"] else 10**6,
+        lover_min=(LOVER_MIN_PLAYERS or 9) if s["lover"] else 10**6,
+        night_seconds=s["night"], day_seconds=s["day"], vote_seconds=s["vote"], last_breath=s["last"],
+    )
+
+
+async def is_chat_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
+    try:
+        member = await bot.get_chat_member(chat_id, user_id)
+    except TelegramAPIError:
+        return False
+    return member.status in (ChatMemberStatus.CREATOR, ChatMemberStatus.ADMINISTRATOR)
+
+
+@router.message(Command("settings"))
+async def cmd_settings(message: Message, bot: Bot) -> None:
+    if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
+        await message.answer("У каждого чата свои настройки — открой /settings в группе.")
+        return
+    if not await is_chat_admin(bot, message.chat.id, message.from_user.id):
+        await message.reply("Менять настройки могут только админы чата.")
+        return
+    s = get_settings(message.chat.id)
+    await message.answer(settings_text(s), reply_markup=settings_markup(s))
+
+
+@router.callback_query(F.data.startswith("set:"))
+async def cb_settings(cb: CallbackQuery, bot: Bot) -> None:
+    key = cb.data.split(":", 1)[1]
+    if key not in SETTING_TOGGLES and key not in SETTING_OPTIONS:
+        await cb.answer()
+        return
+    chat_id = cb.message.chat.id
+    if not await is_chat_admin(bot, chat_id, cb.from_user.id):
+        await cb.answer("Менять настройки могут только админы чата", show_alert=True)
+        return
+    s = toggle_setting(get_settings(chat_id), key)
+    if SETTINGS:
+        SETTINGS.save(chat_id, s)
+    await cb.answer("Сохранено")
+    await safe_edit(bot, chat_id, cb.message.message_id, settings_text(s), settings_markup(s))
+
+
 async def open_lobby(message: Message) -> None:
     if message.chat.id in games:
         await message.reply("В этом чате игра уже идёт или собирается. Остановить: /cancel")
         return
-    game = Game(chat_id=message.chat.id, host_id=message.from_user.id, soft_start=SOFT_START,
-                maniac_min=MANIAC_MIN_PLAYERS or 10**6, lover_min=LOVER_MIN_PLAYERS or 10**6)
+    game = new_game(message.chat.id, message.from_user.id)
     games[message.chat.id] = game
     msg = await message.answer(lobby_text(game), reply_markup=lobby_markup())
     game.lobby_message_id = msg.message_id
@@ -896,42 +1013,58 @@ async def cb_vote(cb: CallbackQuery, bot: Bot) -> None:
 
 
 # ---------------------------------------------------------------- запуск
-async def start_web() -> None:
-    """Мини-сервер для хостингов вроде Render, которым нужен открытый порт."""
-    port = env_int("PORT", 0)
-    if not port:
-        return
-
+def make_web_app() -> web.Application:
     async def health(_: web.Request) -> web.Response:
         return web.Response(text="Mafia bot is running")
 
+    async def index(_: web.Request) -> web.StreamResponse:
+        return web.FileResponse(WEBAPP_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
     app = web.Application()
     app.router.add_get("/", health)
-    runner = web.AppRunner(app)
+    app.router.add_get("/app", index)
+    app.router.add_get("/app/", index)
+    app.router.add_static("/app/", WEBAPP_DIR)  # games.js и прочие файлы Mini App
+    return app
+
+
+async def start_web() -> None:
+    """Мини-сервер: отвечает хостингу вроде Render и отдаёт Mini App с играми."""
+    port = env_int("PORT", 0)
+    if not port:
+        return
+    runner = web.AppRunner(make_web_app())
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", port).start()
-    log.info("health-сервер на порту %s", port)
+    log.info("web-сервер на порту %s", port)
 
 
 async def main() -> None:
-    global BOT_USERNAME, BOT_ID, STATS
+    global BOT_USERNAME, BOT_ID, STATS, SETTINGS
     if not BOT_TOKEN:
         raise SystemExit("Задай переменную окружения BOT_TOKEN (токен от @BotFather)")
     bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     me = await bot.get_me()
     BOT_USERNAME, BOT_ID = me.username or "", me.id
     STATS = Stats(DB_PATH)
+    SETTINGS = ChatSettings(DB_PATH, default_settings())
     dp = Dispatcher()
     dp.include_router(router)
     await bot.set_my_commands([
         BotCommand(command="game", description="Начать набор в мафию"),
         BotCommand(command="cancel", description="Остановить игру"),
+        BotCommand(command="settings", description="Настройки игры (для админов)"),
         BotCommand(command="stats", description="Моя статистика"),
         BotCommand(command="top", description="Рейтинг игроков"),
         BotCommand(command="rules", description="Правила"),
     ])
+    if WEBAPP_URL:
+        try:
+            await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🎮 Игры", web_app=WebAppInfo(url=WEBAPP_URL)))
+        except TelegramAPIError:
+            log.warning("не удалось поставить кнопку меню Mini App")
     await start_web()
-    log.info("бот @%s запущен", BOT_USERNAME)
+    log.info("бот @%s запущен (Mini App: %s)", BOT_USERNAME, WEBAPP_URL or "выключен")
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
 
 
