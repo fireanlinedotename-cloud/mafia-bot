@@ -58,7 +58,8 @@ seen = {"yes": 0, "no": 0, "delivered": 0, "write_timeout": 0, "truncated": 0}
 
 async def play(n, soft=False, can_restrict=True, use_skip=False):
     bot = FakeBot(can_restrict)
-    g = G.Game(chat_id=-1, host_id=1, soft_start=soft)
+    g = G.Game(chat_id=-1, host_id=1, soft_start=soft,
+               night_seconds=3600, day_seconds=3600, vote_seconds=3600)
     M.games[-1] = g
     for i in range(1, n + 1):
         g.players[i] = G.Player(i, f"P<{i}>&")
@@ -349,7 +350,97 @@ async def test_group_button():
     assert "группах" in sent[-1]
 
 
+def test_settings():
+    d = M.default_settings()
+    assert d == {"maniac": True, "lover": True, "last": True,
+                 "night": M.NIGHT_SECONDS, "day": M.DAY_SECONDS, "vote": M.VOTE_SECONDS}
+    # флаги переключаются, время идёт по кругу
+    s = M.toggle_setting(d, "maniac")
+    assert s["maniac"] is False and d["maniac"] is True            # исходный словарь не меняется
+    assert M.toggle_setting(M.toggle_setting(d, "last"), "last") == d
+    assert [M.toggle_setting({**d, "night": v}, "night")["night"] for v in (30, 60, 90)] == [60, 90, 30]
+    assert M.toggle_setting({**d, "day": 77}, "day")["day"] == 60  # нестандартное значение -> первое в списке
+    assert M.toggle_setting(d, "nonsense") == d
+    # разметка и текст собираются
+    assert "Маньяк: вкл" in str(M.settings_markup(d)) and f"Ночь: {d['night']}" in str(M.settings_markup(d))
+    assert "Маньяк: выкл" in str(M.settings_markup(s))
+    assert "Настройки" in M.settings_text(d)
+
+    # хранилище: значения по умолчанию, сохранение, отдельно по чатам, мусор игнорируется
+    store = M.ChatSettings(os.path.join(tempfile.mkdtemp(), "s.db"), d)
+    assert store.get(1) == d
+    store.save(1, {**d, "maniac": False, "night": 90})
+    assert store.get(1)["maniac"] is False and store.get(1)["night"] == 90
+    assert store.get(2) == d
+    store._conn.execute("INSERT OR REPLACE INTO chat_settings VALUES (3, ?)", ('{"night": "oops", "zzz": 1, "day": 180}',))
+    assert store.get(3)["night"] == d["night"] and store.get(3)["day"] == 180 and "zzz" not in store.get(3)
+
+    # настройки доходят до партии
+    old = M.SETTINGS
+    try:
+        M.SETTINGS = store
+        g = M.new_game(1, 10)
+        assert g.maniac_min == 10**6 and g.lover_min == 9 and g.night_seconds == 90 and g.last_breath is True
+        g = M.new_game(2, 10)
+        assert g.maniac_min == 8 and g.lover_min == 9 and g.night_seconds == d["night"] and g.vote_seconds == d["vote"]
+        store.save(2, {**d, "lover": False, "last": False, "day": 180, "vote": 30})
+        g = M.new_game(2, 10)
+        assert g.lover_min == 10**6 and g.last_breath is False and g.day_seconds == 180 and g.vote_seconds == 30
+        # партия без маньяка и любовницы действительно играется без них
+        g.maniac_min = 10**6
+        for i in range(1, 13):
+            g.players[i] = G.Player(i, f"p{i}")
+        g.start()
+        roles = [p.role for p in g.players.values()]
+        assert G.Role.MANIAC not in roles and G.Role.LOVER not in roles
+    finally:
+        M.SETTINGS = old
+
+
+async def test_web():
+    from aiohttp.test_utils import TestClient, TestServer
+    async with TestClient(TestServer(M.make_web_app())) as c:
+        r = await c.get("/")
+        assert r.status == 200 and "running" in await r.text()
+        for path in ("/app", "/app/"):
+            r = await c.get(path)
+            html = await r.text()
+            assert r.status == 200 and "Мини-игры" in html and "/app/games.js" in html, path
+            assert r.headers.get("Cache-Control") == "no-cache"
+        r = await c.get("/app/games.js")
+        assert r.status == 200 and "move2048" in await r.text()
+        assert (await c.get("/app/nope.js")).status == 404
+        assert (await c.get("/app/../main.py")).status in (403, 404)   # наружу из папки не выйти
+    # адрес Mini App: явный, из Render или выключен
+    keep = {k: os.environ.pop(k, None) for k in ("WEBAPP_URL", "RENDER_EXTERNAL_URL")}
+    try:
+        assert M._webapp_url() == ""
+        os.environ["RENDER_EXTERNAL_URL"] = "https://bot.onrender.com/"
+        assert M._webapp_url() == "https://bot.onrender.com/app/"
+        os.environ["RENDER_EXTERNAL_URL"] = "http://insecure.example"
+        assert M._webapp_url() == ""                                     # Mini App требует https
+        os.environ["WEBAPP_URL"] = "https://my.site/app/"
+        assert M._webapp_url() == "https://my.site/app/"
+    finally:
+        for k in ("WEBAPP_URL", "RENDER_EXTERNAL_URL"):
+            os.environ.pop(k, None)
+            if keep[k] is not None:
+                os.environ[k] = keep[k]
+    # кнопки в личке: игра с друзьями всегда, Mini App — только с адресом
+    M.BOT_USERNAME = "mafia_test_bot"
+    old = M.WEBAPP_URL
+    try:
+        M.WEBAPP_URL = ""
+        assert "Мини-игры" not in str(M.play_markup()) and "Сыграть с друзьями" in str(M.play_markup())
+        M.WEBAPP_URL = "https://bot.onrender.com/app/"
+        assert "Мини-игры" in str(M.play_markup()) and "web_app" in str(M.play_markup())
+    finally:
+        M.WEBAPP_URL = old
+
+
 async def main():
+    test_settings()
+    await test_web()
     test_maniac()
     test_lover()
     await test_group_button()
