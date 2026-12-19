@@ -22,6 +22,7 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+import botai
 import twoplayer as tp
 
 log = logging.getLogger("duels")
@@ -40,6 +41,9 @@ TURN_SECONDS = _env_int("DUEL_TURN_SECONDS", 90)      # время на ход
 INVITE_SECONDS = _env_int("DUEL_INVITE_SECONDS", 900)  # сколько живёт приглашение
 QUEUE_SECONDS = _env_int("DUEL_QUEUE_SECONDS", 300)    # сколько ждём случайного соперника
 REMATCH_SECONDS = _env_int("DUEL_REMATCH_SECONDS", 600)
+BOT_DELAY = 0.8     # пауза перед ходом бота, чтобы это выглядело живо
+BOT_UID = -1        # условный «игрок»-бот; у настоящих пользователей Telegram ID положительные
+BOT_NAME = "🤖 Бот"
 
 KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣"]
 
@@ -288,6 +292,8 @@ def _move_buttons(m: Match, p: int, kb: InlineKeyboardBuilder) -> list[int]:
 
 # ---------------------------------------------------------------- отправка и обновление
 async def _put(bot: Bot, m: Match, uid: int, text: str, markup: InlineKeyboardMarkup | None) -> None:
+    if uid == BOT_UID:
+        return
     mid = m.msg.get(uid)
     if mid:
         try:
@@ -370,7 +376,8 @@ async def start_match(bot: Bot, m: Match) -> None:
     m.status = "playing"
     m.state = tp.new_state(m.game, m.swap)
     for uid in m.players:
-        user_match[uid] = m.id
+        if uid != BOT_UID:
+            user_match[uid] = m.id
     matches[m.id] = m
     await refresh(bot, m)
     arm(bot, m)
@@ -435,14 +442,48 @@ async def handle_action(bot: Bot, m: Match, uid: int, act: str, arg: str = "") -
         err = _apply(m, p, act, arg)
         if err:
             return err
-        if m.game == "duel" and s.ready():
-            s.resolve()
-        if s.over:
-            await end_match(bot, m, getattr(s, "reason", ""))
-        else:
-            await refresh(bot, m)
-            arm(bot, m)
+        await _after_move(bot, m)
         return None
+
+
+async def _after_move(bot: Bot, m: Match) -> None:
+    """Общий хвост хода (человека или бота): разыграть раунд дуэли, закончить партию или обновить экраны."""
+    s = m.state
+    if m.game == "duel" and s.ready():
+        s.resolve()
+    if s.over:
+        await end_match(bot, m, getattr(s, "reason", ""))
+    else:
+        await refresh(bot, m)
+        arm(bot, m)
+
+
+async def bot_reply(bot: Bot, uid: int) -> None:
+    """Если соперник человека — бот и очередь за ним, делает ход (или несколько подряд).
+
+    Вызывается после ответа на нажатие, чтобы кнопка не «висела» из-за паузы бота.
+    """
+    for _ in range(40):
+        mid = user_match.get(uid)
+        m = matches.get(mid) if mid else None
+        if m is None or BOT_UID not in m.players or m.status != "playing":
+            return
+        b = m.players.index(BOT_UID)
+        if b not in m.state.pending():
+            return
+        if BOT_DELAY:
+            await asyncio.sleep(BOT_DELAY)
+        async with m.lock:
+            if m.status != "playing" or b not in m.state.pending():
+                return
+            act, arg = botai.choose(m.game, m.state, b)
+            err = _apply(m, b, act, arg)
+            if err:  # бот не должен ошибаться; если всё же ошибся — не зависаем
+                log.error("бот выбрал недопустимый ход %s %s: %s", act, arg, err)
+                m.state.forfeit(b)
+                await end_match(bot, m, "Бот запутался и сдался.")
+                return
+            await _after_move(bot, m)
 
 
 async def _rematch(bot: Bot, m: Match, p: int) -> str | None:
@@ -450,6 +491,8 @@ async def _rematch(bot: Bot, m: Match, p: int) -> str | None:
     if user_match.get(uid) not in (None, m.id):
         return "У тебя уже идёт другая партия"
     m.rematch.add(uid)
+    if BOT_UID in m.players:
+        m.rematch.add(BOT_UID)  # бот всегда согласен на реванш
     if len(m.rematch) < 2:
         await refresh(bot, m)
         return None
@@ -482,6 +525,7 @@ def intro_markup(game: str) -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
     b.button(text="👥 Позвать друга", callback_data=f"duel:inv:{game}")
     b.button(text="🎲 Случайный соперник", callback_data=f"duel:rnd:{game}")
+    b.button(text="🤖 Против бота", callback_data=f"duel:bot:{game}")
     b.button(text="« К списку игр", callback_data="duel:menu")
     b.adjust(1)
     return b.as_markup()
@@ -656,6 +700,23 @@ async def cb_duel(cb: CallbackQuery, bot: Bot) -> None:
         await cb.answer()
         return
 
+    if action == "bot" and arg in tp.GAMES:
+        if busy(uid):
+            await cb.answer("У тебя уже идёт партия. Закончи её или сдайся.", show_alert=True)
+            return
+        drop_waiting(uid)
+        m = Match(id=secrets.token_hex(3), game=arg, players=[uid, BOT_UID],
+                  names=[cb.from_user.full_name, BOT_NAME], swap=random.randrange(2))
+        if random.random() < 0.5:  # чтобы человек не всегда был первым игроком
+            m.players.reverse()
+            m.names.reverse()
+        m.msg[uid] = cb.message.message_id
+        async with m.lock:
+            await start_match(bot, m)
+        await cb.answer()
+        await bot_reply(bot, uid)
+        return
+
     if action in ("inv", "rnd") and arg in tp.GAMES:
         if busy(uid):
             await cb.answer("У тебя уже идёт партия. Закончи её или сдайся.", show_alert=True)
@@ -697,3 +758,5 @@ async def cb_game(cb: CallbackQuery, bot: Bot) -> None:
         return
     err = await handle_action(bot, m, cb.from_user.id, parts[2], parts[3] if len(parts) > 3 else "")
     await cb.answer(err or "", show_alert=bool(err))
+    if not err:
+        await bot_reply(bot, cb.from_user.id)
