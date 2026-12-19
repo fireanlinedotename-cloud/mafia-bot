@@ -20,6 +20,7 @@ from aiogram.types import (BotCommand, CallbackQuery, ChatPermissions, FSInputFi
                            InlineKeyboardMarkup, MenuButtonWebApp, Message, WebAppInfo)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+import duels
 from game import ROLE_TITLES, Game, Phase, Player, Role
 from settings import ChatSettings
 from stats import Stats
@@ -621,7 +622,8 @@ RULES = (
     "Если все готовы раньше таймера, больше половины живых могут нажать «К голосованию».\n"
     "🕯 Когда игрок выбывает, живые решают голосованием, дать ли ему «последний вздох» — "
     "одно прощальное сообщение, которое бот прочитает в чате.\n"
-    "Статистика: /stats, рейтинг: /top. Настройки чата (для админов): /settings.\n\n"
+    "Статистика: /stats, рейтинг: /top. Настройки чата (для админов): /settings.\n"
+    "⚔️ Игры на двоих (мини-мафия, дуэль, четыре в ряд) в личке с ботом: /duel.\n\n"
     "Роли: 4–6 игроков — 1 мафия и комиссар; 7–9 — 2 мафии, комиссар и доктор; 10+ — 3 мафии.\n"
     "🔪 От 8 игроков появляется маньяк: он играет сам за себя и убивает каждую ночь. "
     "Побеждает, если мафии не осталось, а живых — он и не больше одного другого игрока.\n"
@@ -642,6 +644,7 @@ def play_markup() -> InlineKeyboardMarkup | None:
     b.button(text="🎲 Сыграть с друзьями", url=group_link())
     if WEBAPP_URL:
         b.button(text="🎮 Мини-игры", web_app=WebAppInfo(url=WEBAPP_URL))
+    b.button(text="⚔️ Игра на двоих", callback_data="duel:menu")
     b.adjust(1)
     return b.as_markup()
 
@@ -1070,13 +1073,16 @@ async def main() -> None:
     bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     me = await bot.get_me()
     BOT_USERNAME, BOT_ID = me.username or "", me.id
+    duels.BOT_USERNAME = BOT_USERNAME
     STATS = Stats(DB_PATH)
     SETTINGS = ChatSettings(DB_PATH, default_settings())
     dp = Dispatcher()
+    dp.include_router(duels.router)  # раньше основного: ссылки-приглашения /start duel_… должны попасть сюда
     dp.include_router(router)
     await bot.set_my_commands([
         BotCommand(command="game", description="Начать набор в мафию"),
         BotCommand(command="cancel", description="Остановить игру"),
+        BotCommand(command="duel", description="Игры на двоих"),
         BotCommand(command="settings", description="Настройки игры (для админов)"),
         BotCommand(command="stats", description="Моя статистика"),
         BotCommand(command="top", description="Рейтинг игроков"),
