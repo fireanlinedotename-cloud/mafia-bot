@@ -1,7 +1,7 @@
 """Игры на двоих в личке с ботом: приглашение по ссылке или случайный соперник.
 
-Состояние партий хранится в памяти. Каждый игрок видит своё сообщение, которое бот
-редактирует после каждого хода, поэтому чат остаётся чистым и скрытая информация
+Состояние партий хранится в памяти. Каждый игрок видит своё сообщение, которое бот редактирует
+после каждого хода, поэтому чат остаётся чистым и скрытая информация
 (например, где прячется мафия) не утекает сопернику.
 """
 from __future__ import annotations
@@ -668,7 +668,7 @@ async def cb_duel(cb: CallbackQuery, bot: Bot) -> None:
             if started is None:
                 b = InlineKeyboardBuilder()
                 b.button(text="👥 Позвать друга вместо этого", callback_data=f"duel:inv:{arg}")
-                b.button(text="❌ Отменить поиск", callback_data=f"duel:menu")
+                b.button(text="❌ Отменить поиск", callback_data="duel:menu")
                 b.adjust(1)
                 await _edit(cb, f"{tp.GAMES[arg][0]}\n🔎 Ищу соперника… Подожду до {QUEUE_SECONDS // 60} мин.", b.as_markup())
         await cb.answer()
