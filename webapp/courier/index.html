@@ -34,6 +34,11 @@
   #stick b { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(93,242,214,.55); }
   #hint { position: fixed; left: 0; right: 0; bottom: calc(40px + env(safe-area-inset-bottom)); text-align: center; color: rgba(232,236,248,.7); font-size: 13px;
     pointer-events: none; transition: opacity .6s; }
+  #toast { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translate(-50%, -8px); width: min(92vw, 380px); padding: 12px 14px;
+    background: rgba(7,10,22,.9); border: 1px solid rgba(255,184,77,.5); border-radius: 12px; font-size: 14px; line-height: 1.45; color: #f3e6cc;
+    opacity: 0; transition: opacity .35s, transform .35s; pointer-events: none; white-space: pre-line; }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+  #toast small { display: block; color: var(--amber); letter-spacing: .12em; text-transform: uppercase; font-size: 11px; margin-bottom: 4px; }
   #screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 20px;
     background: radial-gradient(ellipse at 50% 30%, rgba(20,30,70,.85), rgba(4,6,14,.96)); }
   #screen.on { display: flex; }
@@ -66,6 +71,7 @@
 </div>
 <div id="bar"><i></i></div>
 <div id="hint"></div>
+<div id="toast"></div>
 <div id="screen"><div class="card" id="card"></div></div>
 <div id="load"><div>Загрузка города…</div><div class="t"><i id="lp"></i></div></div>
 <script type="module">
@@ -86,19 +92,24 @@ const STORY = {
   chapters: [
     { name: "Первая посылка",
       intro: "Меня зовут Рэй. Днём я развожу еду, ночью — то, о чём не пишут в накладных.\n\nСтарик сказал: две посылки, потом в гараж на северо-востоке. Дроны «Стража» светят на улицы с шести вечера. Дворы и скверы для них слепые зоны — держись теней.",
+      notes: ["Накладная без печати: «Склад 9 — порт, ночная смена». Кто-то подчистил графу «отправитель».", "Под коробкой с лапшой — ещё одна, тяжёлая. На ней мелом: «не трясти»."],
       outro: "Старик пересчитал контейнеры дважды и молча кивнул.\n«Не засекли? Хорошо. Завтра будет сложнее.»" },
     { name: "Лишний груз",
       intro: "Дронов стало больше. Теперь три посылки, и две лежат в самом центре.\n\nСтарик говорит, что корпорация «Страж» ищет утечку. Я пока не спрашиваю, чья.",
+      notes: ["Записка от руки: «Рэй, если читаешь — маршрут мой, но не я его придумал».", "Квитанция «Стража» за обслуживание дронов на улице, по которой я только что прошёл.", "Брелок с гаражным ключом. На бирке — моё имя."],
       outro: "В одной из посылок оказалась карта памяти без маркировки.\nЯ не стал её открывать. Пока не стал." },
     { name: "Чужие огни",
       intro: "Город шире, чем кажется: теперь путь лежит через старый порт.\n\nДроны быстрее, а у некоторых луч гуляет из стороны в сторону. Не стой на открытой улице дольше, чем нужно.",
+      notes: ["На коробке чужой почерк: «Не вези через мост, там поменяли дронов».", "Старый курьерский жетон с цифрой 14. Это мой номер.", "Список маршрутов за месяц. Мои обведены красным."],
       outro: "Карта памяти нагрелась в кармане. Дома я всё-таки подключил её.\nНа записи — склад, люди в форме «Стража» и мой маршрут на карте. За неделю до того, как я его проехал." },
     { name: "Утечка",
       intro: "Кто-то сдаёт мои маршруты корпорации. Значит, кто-то из своих.\n\nСтарик просит привезти четыре посылки за одну ночь. Если это проверка, я не имею права её провалить.",
+      notes: ["«Он знает, что ты читаешь. Он заранее знает, куда ты свернёшь».", "Расписание дронов на завтра. Откуда оно у курьерской службы?", "Фотография гаража. На обороте дата: сегодня.", "Чек на мои маршруты: «Передано в “Страж”, 40 ед.»"],
       outro: "В гараже ждал не Старик, а Мак, его водитель. В руках у него был мой старый курьерский жетон.\n«Это не ты слил, Рэй. Старику платят за каждый маршрут. Последняя ночь: пять посылок — доказательства. Донесёшь — выпустим всё в сеть.»" },
     { name: "Последняя ночь",
       intro: "Пять посылок. Все дроны города в небе.\n\nЕсли донесу — Старик, «Страж» и тот, кто платил за мои маршруты, ответят за всё. Если нет — я просто курьер, который не вернулся.",
-      outro: "Лента ушла в сеть на рассвете. Дроны ещё светили на пустые улицы, когда я сел на ступени гаража и впервые за много ночей никуда не спешил.\n\nКурьер доставил всё." },
+      notes: ["Папка с договорами: подписи Старика и представителя «Стража».", "Плёнка с записью разговора. Голос Старика ни с чем не спутать.", "Список курьеров, чьи маршруты продавали. Моё имя в конце.", "Банковская выписка. Суммы я не буду пересказывать.", "Записка Мака: «Если дойдёшь — выбирай сам»."],
+      outro: "Пять посылок лежат на столе в гараже. Мак смотрит на меня и ничего не говорит. Решать мне." },
   ],
 };
 
@@ -350,17 +361,18 @@ const input = { x: 0, y: 0, kx: 0, ky: 0 };
 let game = null, chapter = 0, running = false, last = 0, tsec = 0, hintTimer = 0;
 window.__game = () => game; window.__audio = audio;
 const best = () => +store.get("courierChapter") || 0;
-function show(html) { $("card").innerHTML = html; $("card").style.animation = "none"; void $("card").offsetWidth; $("card").style.animation = ""; $("screen").classList.add("on"); running = false; }
+function show(html) { $("toast").classList.remove("on"); $("card").innerHTML = html; $("card").style.animation = "none"; void $("card").offsetWidth; $("card").style.animation = ""; $("screen").classList.add("on"); running = false; }
 function hide() { $("screen").classList.remove("on"); }
 function esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
 
-function titleScreen() {
+function titleScreen(fromGame) {
   const b = best();
   show("<p class='kicker'>" + STORY.title.kicker + "</p><h1>" + STORY.title.name + "</h1><p>" + STORY.title.text + "</p>" +
-    "<div class='row'>" + (b > 0 && b < STORY.chapters.length ? "<button class='btn' id='b1'>Продолжить: глава " + (b + 1) + "</button><button class='btn ghost' id='b2'>Сначала</button>" :
+    "<div class='row'>" + (fromGame === true && game && game.status === "play" ? "<button class='btn' id='b0'>Вернуться в игру</button>" : "") + (b > 0 && b < STORY.chapters.length ? "<button class='btn' id='b1'>Продолжить: глава " + (b + 1) + "</button><button class='btn ghost' id='b2'>Сначала</button>" :
       "<button class='btn' id='b2'>" + (b >= STORY.chapters.length ? "Играть заново" : "Начать") + "</button>") + "</div>" +
     "<p class='small'>Двигайся пальцем по экрану (или WASD). Дроны замечают тебя в луче света — прячься за домами и в скверах. Включи звук.</p>");
-  const b1 = $("b1"), b2 = $("b2");
+  const b0 = $("b0"), b1 = $("b1"), b2 = $("b2");
+  if (b0) b0.onclick = () => { hide(); running = true; last = performance.now(); };
   if (b1) b1.onclick = () => { unlockAudio(); intro(b); };
   b2.onclick = () => { unlockAudio(); store.set("courierChapter", 0); intro(0); };
 }
@@ -376,6 +388,13 @@ function start(ch) {
   $("hint").style.opacity = 1; $("hint").textContent = "Собери посылки 📦, потом беги к флагу 🚩"; hintTimer = 5;
   resize(); running = true; last = performance.now();
 }
+function endingChoice() {
+  show("<p class='kicker'>Финал</p><h2>Что делать с лентой?</h2><p>Пять посылок у тебя в руках. Мак ждёт ответа. Решение только твоё, и назад дороги не будет.</p>" +
+    "<div class='row'><button class='btn' id='e1'>Выпустить всё в сеть</button><button class='btn ghost' id='e2'>Оставить себе</button></div>");
+  const fin = (txt, ending) => { store.set("courierEnding", ending); show("<p class='kicker'>Конец</p><h2>" + (ending === 1 ? "Рассвет" : "Тихая сделка") + "</h2><p>" + txt + "</p><div class='row'><button class='btn' id='x'>В меню</button></div>"); $("x").onclick = titleScreen; };
+  $("e1").onclick = () => fin("Лента ушла в сеть на рассвете. Дроны ещё светили на пустые улицы, когда я сел на ступени гаража и впервые за много ночей никуда не спешил.\n\nКурьер доставил всё.", 1);
+  $("e2").onclick = () => fin("Я спрятал ленту и вернулся к обычным заказам. Старик больше не звонил. Раз в месяц мне приходит конверт без обратного адреса и маршрут на одну ночь.\n\nЯ ещё не решил, что с ним делать. Но я его читаю.", 2);
+}
 function caughtScreen() {
   show("<p class='kicker'>Засекли</p><h2>Тебя поймал луч</h2><p>Дрон поднял тревогу. Начни главу заново: маршруты дронов не меняются, их можно выучить.</p><div class='row'><button class='btn' id='r'>Ещё раз</button><button class='btn ghost' id='m'>В меню</button></div>");
   $("r").onclick = () => start(chapter); $("m").onclick = titleScreen;
@@ -384,12 +403,31 @@ function winScreen() {
   const c = STORY.chapters[chapter], t = Math.round(game.time), last = chapter === STORY.chapters.length - 1;
   store.set("courierChapter", Math.max(best(), chapter + 1));
   show("<p class='kicker'>Глава " + (chapter + 1) + " пройдена · " + Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") + "</p><h2>" + esc(c.name) + "</h2><p>" + esc(c.outro) + "</p>" +
-    "<div class='row'>" + (last ? "<button class='btn' id='n'>Конец</button>" : "<button class='btn' id='n'>Дальше</button>") + "</div>");
-  $("n").onclick = () => { if (last) titleScreen(); else intro(chapter + 1); };
+    "<div class='row'>" + (last ? "<button class='btn' id='n'>Дальше</button>" : "<button class='btn' id='n'>Дальше</button>") + "</div>");
+  $("n").onclick = () => { if (last) endingChoice(); else intro(chapter + 1); };
 }
-$("menu").addEventListener("click", () => { titleScreen(); });
+$("menu").addEventListener("click", () => { titleScreen(true); });
 try { if (tg && tg.BackButton) { tg.BackButton.show(); tg.BackButton.onClick(() => { location.href = "../index.html"; }); } } catch (e) {}
 
+let toastTimer = 0;
+function noteToast(i) {
+  const notes = STORY.chapters[chapter].notes || [], t = notes[i % (notes.length || 1)];
+  if (!t) return;
+  $("toast").innerHTML = "<small>Находка " + (i + 1) + "</small>" + esc(t);
+  $("toast").classList.add("on"); toastTimer = 6;
+}
+// Автоматическое снижение качества, если телефон не тянет: меряем кадры первые секунды игры.
+const perf = { n: 0, sum: 0, level: 0 };
+function watchPerf(dt) {
+  if (params.get("low") && perf.level === 0) { perf.level = 1; renderer.setPixelRatio(1); resize(); }
+  if (perf.level >= 2 || dt <= 0) return;
+  perf.sum += dt; perf.n++;
+  if (perf.n >= 90) {
+    if (perf.sum / perf.n > 0.034) { perf.level++; renderer.setPixelRatio(Math.max(0.7, renderer.getPixelRatio() * 0.7)); if (perf.level === 1) scene.fog.far = 20; resize(); }
+    perf.n = 0; perf.sum = 0;
+    if (perf.sum === 0 && perf.level === 0) perf.level = 2;   // всё в порядке: перестаём мерить
+  }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; tsec += dt;
@@ -397,12 +435,14 @@ function frame(now) {
     const ix = input.x || input.kx, iy = input.y || input.ky;
     C.step(game, { x: ix, y: iy }, dt);
     for (const ev of game.events) {
-      if (ev === "pickup") { play("coin", 0.9); $("parc").textContent = "📦 " + game.got + "/" + game.level.parcels.length; if (tg && tg.HapticFeedback) try { tg.HapticFeedback.impactOccurred("medium"); } catch (e) {} }
+      if (ev === "pickup") { noteToast(game.got - 1); play("coin", 0.9); $("parc").textContent = "📦 " + game.got + "/" + game.level.parcels.length; if (tg && tg.HapticFeedback) try { tg.HapticFeedback.impactOccurred("medium"); } catch (e) {} }
       if (ev === "open") { play("tick", 0.9); $("hint").style.opacity = 1; $("hint").textContent = "Все посылки у тебя. Беги к флагу 🚩"; hintTimer = 4; }
       if (ev === "alert") play("alert", 0.7);
       if (ev === "caught") { play("attack", 1); if (tg && tg.HapticFeedback) try { tg.HapticFeedback.notificationOccurred("error"); } catch (e) {} setTimeout(caughtScreen, 700); }
       if (ev === "won") { play("done", 1); setTimeout(winScreen, 500); }
     }
+    watchPerf(dt);
+    if (toastTimer > 0 && (toastTimer -= dt) <= 0) $("toast").classList.remove("on");
     $("vig").style.opacity = String(Math.min(1, game.alert * 1.1));
     $("bar").style.opacity = game.alert > 0.02 ? 1 : 0; $("bar").firstElementChild.style.width = (game.alert * 100) + "%";
     if (audio.walk) audio.walk.g.gain.value = game.player.moving && game.status === "play" ? 0.45 : 0;
