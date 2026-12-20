@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Ночной курьер</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root { --neon: #5df2d6; --amber: #ffb84d; --red: #ff4d5e; --ink: #070a16; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: #e8ecf8; overflow: hidden; overscroll-behavior: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #pad { position: fixed; inset: 0; touch-action: none; }
+  #vig { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .12s;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(255,40,60,.75) 100%); }
+  #hud { position: fixed; left: 0; right: 0; top: 0; padding: calc(10px + env(safe-area-inset-top)) 14px 0; display: flex; gap: 10px;
+    align-items: center; pointer-events: none; font-size: 14px; }
+  #hud .pill { background: rgba(7,10,22,.72); border: 1px solid rgba(93,242,214,.3); border-radius: 999px; padding: 6px 12px; backdrop-filter: blur(4px); }
+  #hud .grow { flex: 1; }
+  #hud button { pointer-events: auto; background: rgba(7,10,22,.72); border: 1px solid rgba(255,255,255,.2); color: #fff; border-radius: 999px;
+    width: 36px; height: 36px; font-size: 16px; }
+  #bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); width: min(70vw, 320px); height: 8px;
+    background: rgba(255,255,255,.12); border-radius: 8px; overflow: hidden; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--amber), var(--red)); }
+  #stick { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid rgba(93,242,214,.45);
+    background: rgba(93,242,214,.08); display: none; pointer-events: none; }
+  #stick b { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(93,242,214,.55); }
+  #hint { position: fixed; left: 0; right: 0; bottom: calc(40px + env(safe-area-inset-bottom)); text-align: center; color: rgba(232,236,248,.7); font-size: 13px;
+    pointer-events: none; transition: opacity .6s; }
+  #screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 20px;
+    background: radial-gradient(ellipse at 50% 30%, rgba(20,30,70,.85), rgba(4,6,14,.96)); }
+  #screen.on { display: flex; }
+  .card { max-width: 440px; width: 100%; text-align: left; animation: rise .5s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  .kicker { color: var(--neon); letter-spacing: .22em; font-size: 12px; text-transform: uppercase; margin: 0 0 8px; }
+  h1 { font-size: 40px; line-height: 1.05; margin: 0 0 10px; letter-spacing: .02em; }
+  h2 { font-size: 26px; margin: 0 0 12px; }
+  .card p { font-size: 16px; line-height: 1.55; color: #c9d0e6; margin: 0 0 14px; white-space: pre-line; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  .btn { border: 0; border-radius: 12px; padding: 14px 22px; font-size: 16px; font-weight: 600; background: var(--neon); color: #04120f; cursor: pointer; }
+  .btn.ghost { background: transparent; color: #e8ecf8; border: 1px solid rgba(255,255,255,.25); }
+  .small { font-size: 12px; color: #7d86a6; margin-top: 18px; }
+  #load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--ink); z-index: 5; }
+  #load .t { width: 220px; height: 4px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; }
+  #load .t i { display: block; height: 100%; width: 0; background: var(--neon); transition: width .2s; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="vig"></div>
+<div id="pad"></div>
+<div id="stick"><b></b></div>
+<div id="hud">
+  <div class="pill" id="chap">Глава 1</div>
+  <div class="pill" id="parc">📦 0/0</div>
+  <div class="grow"></div>
+  <button id="mute" aria-label="Звук">🔊</button>
+  <button id="menu" aria-label="Меню">✕</button>
+</div>
+<div id="bar"><i></i></div>
+<div id="hint"></div>
+<div id="screen"><div class="card" id="card"></div></div>
+<div id="load"><div>Загрузка города…</div><div class="t"><i id="lp"></i></div></div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import "./logic.js";
+
+const C = window.CourierLogic;
+const tg = window.Telegram && window.Telegram.WebApp;
+try { if (tg) { tg.ready(); tg.expand(); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } } catch (e) {}
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+
+// ---------------- сюжет ----------------
+const STORY = {
+  title: { kicker: "Нео-Порт, 2087", name: "Ночной курьер",
+    text: "Дроны «Стража» светят на улицы всю ночь. Но кто-то должен доставлять то, о чём не пишут в накладных." },
+  chapters: [
+    { name: "Первая посылка",
+      intro: "Меня зовут Рэй. Днём я развожу еду, ночью — то, о чём не пишут в накладных.\n\nСтарик сказал: две посылки, потом в гараж на северо-востоке. Дроны «Стража» светят на улицы с шести вечера. Дворы и скверы для них слепые зоны — держись теней.",
+      outro: "Старик пересчитал контейнеры дважды и молча кивнул.\n«Не засекли? Хорошо. Завтра будет сложнее.»" },
+    { name: "Лишний груз",
+      intro: "Дронов стало больше. Теперь три посылки, и две лежат в самом центре.\n\nСтарик говорит, что корпорация «Страж» ищет утечку. Я пока не спрашиваю, чья.",
+      outro: "В одной из посылок оказалась карта памяти без маркировки.\nЯ не стал её открывать. Пока не стал." },
+    { name: "Чужие огни",
+      intro: "Город шире, чем кажется: теперь путь лежит через старый порт.\n\nДроны быстрее, а у некоторых луч гуляет из стороны в сторону. Не стой на открытой улице дольше, чем нужно.",
+      outro: "Карта памяти нагрелась в кармане. Дома я всё-таки подключил её.\nНа записи — склад, люди в форме «Стража» и мой маршрут на карте. За неделю до того, как я его проехал." },
+    { name: "Утечка",
+      intro: "Кто-то сдаёт мои маршруты корпорации. Значит, кто-то из своих.\n\nСтарик просит привезти четыре посылки за одну ночь. Если это проверка, я не имею права её провалить.",
+      outro: "В гараже ждал не Старик, а Мак, его водитель. В руках у него был мой старый курьерский жетон.\n«Это не ты слил, Рэй. Старику платят за каждый маршрут. Последняя ночь: пять посылок — доказательства. Донесёшь — выпустим всё в сеть.»" },
+    { name: "Последняя ночь",
+      intro: "Пять посылок. Все дроны города в небе.\n\nЕсли донесу — Старик, «Страж» и тот, кто платил за мои маршруты, ответят за всё. Если нет — я просто курьер, который не вернулся.",
+      outro: "Лента ушла в сеть на рассвете. Дроны ещё светили на пустые улицы, когда я сел на ступени гаража и впервые за много ночей никуда не спешил.\n\nКурьер доставил всё." },
+  ],
+};
+
+// ---------------- хранилище прогресса ----------------
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} },
+};
+
+// ---------------- звук (настоящие записи Kenney, перекодированы в mp3) ----------------
+const audio = { ctx: null, buf: {}, gain: null, walk: null, amb: null, muted: store.get("courierMute") === "1", ready: false };
+async function loadSounds() {
+  let s = "";
+  for (let i = 0; i < 3; i++) s += await (await fetch("./snd/part" + i + ".txt")).text();
+  audio.raw = JSON.parse(s);
+}
+async function unlockAudio() {
+  if (audio.ready || !audio.raw) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  audio.ctx = new AC();
+  audio.gain = audio.ctx.createGain(); audio.gain.gain.value = audio.muted ? 0 : 1; audio.gain.connect(audio.ctx.destination);
+  audio.ready = true;
+  if (audio.ctx.state === "suspended") { try { await audio.ctx.resume(); } catch (e) {} }
+  for (const k of Object.keys(audio.raw)) {
+    try {
+      const bin = atob(audio.raw[k]), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      audio.buf[k] = await new Promise((res, rej) => audio.ctx.decodeAudioData(u.buffer, res, rej));
+    } catch (e) {}
+  }
+  startLoop("amb", 0.55);
+  startLoop("walk", 0);
+}
+function startLoop(name, vol) {
+  if (!audio.ctx || !audio.buf[name]) return;
+  const src = audio.ctx.createBufferSource(), g = audio.ctx.createGain();
+  src.buffer = audio.buf[name]; src.loop = true; g.gain.value = vol;
+  src.connect(g); g.connect(audio.gain); src.start();
+  audio[name] = { g, src };
+}
+function play(name, vol) {
+  if (!audio.ctx || !audio.buf[name]) return;
+  const src = audio.ctx.createBufferSource(), g = audio.ctx.createGain();
+  src.buffer = audio.buf[name]; g.gain.value = vol == null ? 0.9 : vol;
+  src.connect(g); g.connect(audio.gain); src.start();
+}
+function setMuted(m) {
+  audio.muted = m; store.set("courierMute", m ? 1 : 0); $("mute").textContent = m ? "🔇" : "🔊";
+  if (audio.gain) audio.gain.gain.value = m ? 0 : 1;
+}
+$("mute").textContent = audio.muted ? "🔇" : "🔊";
+$("mute").addEventListener("click", () => setMuted(!audio.muted));
+
+// ---------------- three.js ----------------
+const CB = "https://cdn.jsdelivr.net/gh/KenneyNL/Starter-Kit-City-Builder@4535092b740b378b700efd9df9e27a631815b84a/models/";
+const PF = "https://cdn.jsdelivr.net/gh/KenneyNL/Starter-Kit-3D-Platformer@3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0/models/";
+const FP = "https://cdn.jsdelivr.net/gh/KenneyNL/Starter-Kit-FPS@185fd2326d74a5cf858cffc616f87cf9696f9cc0/models/";
+const MODELS = {
+  "road-straight": CB, "road-straight-lightposts": CB, "road-corner": CB, "road-split": CB, "road-intersection": CB,
+  "pavement": CB, "grass-trees": CB, "grass-trees-tall": CB,
+  "building-small-a": CB, "building-small-b": CB, "building-small-c": CB, "building-small-d": CB,
+  "character": PF, "coin": PF, "flag": PF, "enemy-flying": FP,
+};
+const gltf = {};
+const renderer = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070a16);
+scene.fog = new THREE.Fog(0x070a16, 9, 24);
+const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 60);
+scene.add(new THREE.HemisphereLight(0x8fa8ff, 0x1a1530, 1.15));
+const moon = new THREE.DirectionalLight(0xb6c6ff, 1.2); moon.position.set(-6, 10, 5); scene.add(moon);
+const lamp = new THREE.PointLight(0xffd9a0, 6, 6, 1.6); scene.add(lamp);
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.fov = w / h < 0.8 ? 62 : 46;      // на вертикальном экране видно больше по ширине
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize); if (window.visualViewport) window.visualViewport.addEventListener("resize", resize); resize();
+
+function inst(name) { const m = gltf[name].scene.clone(true); return m; }
+
+function roadPiece(L, x, y) {
+  const r = (xx, yy) => !C.blockedAt(L, xx, yy) && L.tiles[yy * L.size + xx] === C.T.ROAD;
+  const n = r(x, y - 1), e = r(x + 1, y), s = r(x, y + 1), w = r(x - 1, y), cnt = n + e + s + w;
+  if (cnt === 4) return { name: "road-intersection", rot: 0 };
+  if (cnt === 3) return { name: "road-split", rot: !n ? 0 : !e ? 1 : !s ? 2 : 3 };
+  if (cnt === 2 && !((n && s) || (e && w))) return { name: "road-corner", rot: n && e ? 0 : e && s ? 1 : s && w ? 2 : 3 };
+  const vertical = n || s;
+  const lights = (x + y) % 2 === 0;
+  return { name: lights ? "road-straight-lightposts" : "road-straight", rot: vertical ? 1 : 0 };
+}
+const ROT = window.__rot || { straight: 1, corner: 2, split: 0, house: 0 };   // подстройка ориентации моделей Kenney
+
+let world = null, drones = [], parcelMeshes = [], exitGroup = null, exitRing = null, player = null, playerMixer = null, playerActions = {};
+function disposeWorld() {
+  if (world) scene.remove(world);
+  world = null; drones = []; parcelMeshes = []; exitGroup = null; player = null; playerMixer = null;
+}
+
+function buildWorld(st) {
+  disposeWorld();
+  const L = st.level, n = L.size;
+  world = new THREE.Group(); scene.add(world);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const t = L.tiles[y * n + x], i = y * n + x;
+    let m;
+    if (t === C.T.ROAD) {
+      const p = roadPiece(L, x, y);
+      m = inst(p.name);
+      const base = p.name.startsWith("road-straight") ? ROT.straight : p.name === "road-corner" ? ROT.corner : p.name === "road-split" ? ROT.split : 0;
+      m.rotation.y = -(p.rot * Math.PI) / 2 + base * Math.PI / 2;
+      if (p.name.startsWith("road-straight")) m.rotation.y = (p.rot ? Math.PI / 2 : 0) + base * Math.PI / 2;
+    } else if (t === C.T.HOUSE) {
+      m = inst(["building-small-a", "building-small-b", "building-small-c", "building-small-d"][L.variant[i]]);
+      m.rotation.y = -(L.rot[i] * Math.PI) / 2 + ROT.house * Math.PI / 2;
+    } else if (t === C.T.TREES) {
+      m = inst(L.variant[i] ? "grass-trees-tall" : "grass-trees");
+      m.rotation.y = (L.rot[i] || 0) * Math.PI / 2;
+    } else m = inst("pavement");
+    m.position.set(x, 0, y);
+    world.add(m);
+  }
+  // посылки
+  L.parcels.forEach((c, i) => {
+    const g = new THREE.Group(), coin = inst("coin"); coin.scale.setScalar(1.5); g.add(coin);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 28), new THREE.MeshBasicMaterial({ color: 0xffd25e, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring);
+    g.position.set(c[0], 0, c[1]); g.userData = { coin, ring, i }; world.add(g); parcelMeshes.push(g);
+  });
+  // выход
+  exitGroup = new THREE.Group();
+  const flag = inst("flag"); flag.scale.setScalar(1.2); exitGroup.add(flag);
+  exitRing = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.48, 32), new THREE.MeshBasicMaterial({ color: 0xff4d5e, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+  exitRing.rotation.x = -Math.PI / 2; exitRing.position.y = 0.07; exitGroup.add(exitRing);
+  exitGroup.position.set(L.exit[0], 0, L.exit[1]); world.add(exitGroup);
+  // дроны и их лучи
+  st.drones.forEach(() => {
+    const g = new THREE.Group(), body = inst("enemy-flying"); body.scale.setScalar(0.8); g.add(body);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(20 * 3), 3));
+    const idx = []; for (let k = 1; k < 18; k++) idx.push(0, k, k + 1); geo.setIndex(idx);
+    const beam = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd25e, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
+    beam.frustumCulled = false;
+    world.add(g); world.add(beam); drones.push({ g, body, beam });
+  });
+  // игрок
+  player = new THREE.Group();
+  const model = inst("character"); model.scale.setScalar(0.7); player.add(model);
+  playerMixer = new THREE.AnimationMixer(model); playerActions = {};
+  for (const clip of gltf["character"].animations) playerActions[clip.name] = playerMixer.clipAction(clip);
+  playerCur = null; setAnim("idle");
+  world.add(player);
+}
+let playerCur = null;
+function setAnim(name) {
+  if (playerCur === name || !playerActions[name]) return;
+  const a = playerActions[name], prev = playerActions[playerCur];
+  a.reset().play(); if (prev) a.crossFadeFrom(prev, 0.15, false);
+  playerCur = name;
+}
+
+function syncWorld(st, dt, tsec) {
+  const p = st.player;
+  player.position.set(p.x, 0, p.y);
+  if (p.moving) { const target = Math.atan2(Math.cos(p.face), Math.sin(p.face)); let d = target - player.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); player.rotation.y += d * Math.min(1, dt * 14); }
+  setAnim(p.moving ? "walk" : "idle"); playerMixer.update(dt);
+  lamp.position.set(p.x, 1.4, p.y);
+  st.drones.forEach((d, i) => {
+    const v = drones[i];
+    v.g.position.set(d.x, 0.75 + Math.sin(tsec * 2 + i) * 0.05, d.y);
+    v.body.rotation.y = Math.atan2(Math.cos(d.heading), Math.sin(d.heading));
+    const poly = C.visionPolygon(st.level, d, 17), pos = v.beam.geometry.attributes.position;
+    for (let k = 0; k < poly.length; k++) pos.setXYZ(k, poly[k][0], 0.13, poly[k][1]);
+    pos.needsUpdate = true;
+    v.beam.material.color.setRGB(1, 0.82 - d.alert * 0.62, 0.37 - d.alert * 0.25);
+    v.beam.material.opacity = 0.26 + d.alert * 0.3;
+  });
+  parcelMeshes.forEach((g) => {
+    const got = st.collected[g.userData.i]; g.visible = !got;
+    g.userData.coin.rotation.y = tsec * 2; g.userData.coin.position.y = 0.28 + Math.sin(tsec * 3 + g.userData.i) * 0.06;
+  });
+  const open = st.got === st.level.parcels.length;
+  exitRing.material.color.set(open ? 0x5df2d6 : 0xff4d5e);
+  exitRing.material.opacity = open ? 0.55 + Math.sin(tsec * 6) * 0.3 : 0.5;
+  // камера
+  const tx = p.x, tz = p.y + 4.2, ty = 9.2;
+  camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 5);
+  camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 5);
+  camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 5);
+  camera.lookAt(camera.position.x, 0.2, camera.position.z - 4.2);
+  if (params.get("top")) { scene.fog = null;  const n = st.level.size; camera.position.set((n - 1) / 2, n * 1.5, (n - 1) / 2 + 0.01); camera.lookAt((n - 1) / 2, 0, (n - 1) / 2); }
+}
+
+// ---------------- управление ----------------
+const input = { x: 0, y: 0, kx: 0, ky: 0 };
+(function controls() {
+  const pad = $("pad"), stick = $("stick"), knob = stick.firstElementChild;
+  let id = null, ox = 0, oy = 0;
+  pad.addEventListener("pointerdown", (e) => {
+    unlockAudio();
+    if (id !== null) return;
+    id = e.pointerId; ox = e.clientX; oy = e.clientY;
+    stick.style.display = "block"; stick.style.left = ox + "px"; stick.style.top = oy + "px"; knob.style.transform = "";
+    try { pad.setPointerCapture(id); } catch (er) {}
+  });
+  pad.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== id) return;
+    let dx = e.clientX - ox, dy = e.clientY - oy; const m = Math.hypot(dx, dy), R = 50;
+    if (m > R) { dx = dx / m * R; dy = dy / m * R; }
+    knob.style.transform = "translate(" + dx + "px," + dy + "px)";
+    input.x = dx / R; input.y = dy / R;
+  });
+  const end = (e) => { if (e.pointerId !== id) return; id = null; input.x = input.y = 0; stick.style.display = "none"; };
+  pad.addEventListener("pointerup", end); pad.addEventListener("pointercancel", end);
+  const keys = {};
+  const upd = () => {
+    input.kx = (keys.ArrowRight || keys.d || keys.D ? 1 : 0) - (keys.ArrowLeft || keys.a || keys.A ? 1 : 0);
+    input.ky = (keys.ArrowDown || keys.s || keys.S ? 1 : 0) - (keys.ArrowUp || keys.w || keys.W ? 1 : 0);
+  };
+  window.addEventListener("keydown", (e) => { keys[e.key] = true; unlockAudio(); upd(); if (e.key.startsWith("Arrow")) e.preventDefault(); });
+  window.addEventListener("keyup", (e) => { keys[e.key] = false; upd(); });
+})();
+
+// ---------------- игровой цикл и экраны ----------------
+let game = null, chapter = 0, running = false, last = 0, tsec = 0, hintTimer = 0;
+window.__game = () => game; window.__audio = audio;
+const best = () => +store.get("courierChapter") || 0;
+function show(html) { $("card").innerHTML = html; $("card").style.animation = "none"; void $("card").offsetWidth; $("card").style.animation = ""; $("screen").classList.add("on"); running = false; }
+function hide() { $("screen").classList.remove("on"); }
+function esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
+
+function titleScreen() {
+  const b = best();
+  show("<p class='kicker'>" + STORY.title.kicker + "</p><h1>" + STORY.title.name + "</h1><p>" + STORY.title.text + "</p>" +
+    "<div class='row'>" + (b > 0 && b < STORY.chapters.length ? "<button class='btn' id='b1'>Продолжить: глава " + (b + 1) + "</button><button class='btn ghost' id='b2'>Сначала</button>" :
+      "<button class='btn' id='b2'>" + (b >= STORY.chapters.length ? "Играть заново" : "Начать") + "</button>") + "</div>" +
+    "<p class='small'>Двигайся пальцем по экрану (или WASD). Дроны замечают тебя в луче света — прячься за домами и в скверах. Включи звук.</p>");
+  const b1 = $("b1"), b2 = $("b2");
+  if (b1) b1.onclick = () => { unlockAudio(); intro(b); };
+  b2.onclick = () => { unlockAudio(); store.set("courierChapter", 0); intro(0); };
+}
+function intro(ch) {
+  chapter = ch; const c = STORY.chapters[ch];
+  show("<p class='kicker'>Глава " + (ch + 1) + " из " + STORY.chapters.length + "</p><h2>" + esc(c.name) + "</h2><p>" + esc(c.intro) + "</p><div class='row'><button class='btn' id='go'>В путь</button></div>");
+  $("go").onclick = () => { unlockAudio(); start(ch); };
+}
+function start(ch) {
+  chapter = ch; game = C.newGame(ch); buildWorld(game); hide();
+  $("chap").textContent = "Глава " + (ch + 1) + ": " + STORY.chapters[ch].name; $("parc").textContent = "📦 0/" + game.level.parcels.length;
+  camera.position.set(game.player.x, 9.2, game.player.y + 4.2);
+  $("hint").style.opacity = 1; $("hint").textContent = "Собери посылки 📦, потом беги к флагу 🚩"; hintTimer = 5;
+  resize(); running = true; last = performance.now();
+}
+function caughtScreen() {
+  show("<p class='kicker'>Засекли</p><h2>Тебя поймал луч</h2><p>Дрон поднял тревогу. Начни главу заново: маршруты дронов не меняются, их можно выучить.</p><div class='row'><button class='btn' id='r'>Ещё раз</button><button class='btn ghost' id='m'>В меню</button></div>");
+  $("r").onclick = () => start(chapter); $("m").onclick = titleScreen;
+}
+function winScreen() {
+  const c = STORY.chapters[chapter], t = Math.round(game.time), last = chapter === STORY.chapters.length - 1;
+  store.set("courierChapter", Math.max(best(), chapter + 1));
+  show("<p class='kicker'>Глава " + (chapter + 1) + " пройдена · " + Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") + "</p><h2>" + esc(c.name) + "</h2><p>" + esc(c.outro) + "</p>" +
+    "<div class='row'>" + (last ? "<button class='btn' id='n'>Конец</button>" : "<button class='btn' id='n'>Дальше</button>") + "</div>");
+  $("n").onclick = () => { if (last) titleScreen(); else intro(chapter + 1); };
+}
+$("menu").addEventListener("click", () => { titleScreen(); });
+try { if (tg && tg.BackButton) { tg.BackButton.show(); tg.BackButton.onClick(() => { location.href = "../index.html"; }); } } catch (e) {}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; tsec += dt;
+  if (game && running) {
+    const ix = input.x || input.kx, iy = input.y || input.ky;
+    C.step(game, { x: ix, y: iy }, dt);
+    for (const ev of game.events) {
+      if (ev === "pickup") { play("coin", 0.9); $("parc").textContent = "📦 " + game.got + "/" + game.level.parcels.length; if (tg && tg.HapticFeedback) try { tg.HapticFeedback.impactOccurred("medium"); } catch (e) {} }
+      if (ev === "open") { play("tick", 0.9); $("hint").style.opacity = 1; $("hint").textContent = "Все посылки у тебя. Беги к флагу 🚩"; hintTimer = 4; }
+      if (ev === "alert") play("alert", 0.7);
+      if (ev === "caught") { play("attack", 1); if (tg && tg.HapticFeedback) try { tg.HapticFeedback.notificationOccurred("error"); } catch (e) {} setTimeout(caughtScreen, 700); }
+      if (ev === "won") { play("done", 1); setTimeout(winScreen, 500); }
+    }
+    $("vig").style.opacity = String(Math.min(1, game.alert * 1.1));
+    $("bar").style.opacity = game.alert > 0.02 ? 1 : 0; $("bar").firstElementChild.style.width = (game.alert * 100) + "%";
+    if (audio.walk) audio.walk.g.gain.value = game.player.moving && game.status === "play" ? 0.45 : 0;
+    if (hintTimer > 0 && (hintTimer -= dt) <= 0) $("hint").style.opacity = 0;
+  } else if (audio.walk) audio.walk.g.gain.value = 0;
+  if (game && world) syncWorld(game, dt, tsec);
+  renderer.render(scene, camera);
+}
+
+// ---------------- загрузка ----------------
+(async function boot() {
+  const names = Object.keys(MODELS); let done = 0;
+  const loader = new GLTFLoader();
+  const bump = () => { $("lp").style.width = Math.round(((++done) / (names.length + 1)) * 100) + "%"; };
+  try {
+    await Promise.all(names.map((n) => new Promise((res, rej) => loader.load(MODELS[n] + n + ".glb", (g) => { gltf[n] = g; bump(); res(); }, undefined, rej))));
+    loadSounds().then(bump).catch(bump);
+  } catch (e) {
+    $("load").innerHTML = "<div>Не удалось загрузить игру. Проверь интернет и открой снова.</div>";
+    return;
+  }
+  $("load").style.display = "none";
+  requestAnimationFrame(frame);
+  if (params.get("ch") !== null) { game = null; start(+params.get("ch") || 0); } else titleScreen();
+})();
+</script>
+</body>
+</html>
