@@ -51,16 +51,41 @@
   .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; max-width: 220px; margin-left: auto; margin-right: auto; }
   .pad button { padding: 14px 0; }
   .msg { text-align: center; font-size: 16px; margin: 12px 0; min-height: 24px; }
-  .row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+  .row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
+  .log { margin: 4px 0 8px; }
+  .lr { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 10px; padding: 6px 12px; margin-bottom: 4px; font-size: 17px; }
+  .lr .n { color: var(--hint); width: 18px; font-size: 13px; }
+  .lr b { letter-spacing: 3px; flex: 1; }
+  .lr .bc { font-size: 15px; }
+  .codebox { display: flex; gap: 8px; justify-content: center; margin: 8px 0; }
+  .cb { width: 48px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700;
+    background: var(--card); border-radius: 12px; }
+  .keypad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 8px; }
+  .keypad button { padding: 14px 0; font-size: 18px; }
+  .keypad button[data-k=ok] { grid-column: span 2; }
+  .keypad button:disabled, button.btn:disabled { opacity: .35; }
+  .sus { display: block; width: 100%; text-align: left; background: var(--card); border: 2px solid transparent; border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 8px; color: var(--text); font-size: 15px; cursor: pointer; }
+  .sus b { display: block; margin-bottom: 2px; }
+  .sus span { color: var(--hint); }
+  .sus.pick { border-color: #e5484d; }
+  .sus.civ { background: rgba(59,165,93,.2); }
+  .stage { display: flex; align-items: center; justify-content: center; width: 100%; height: 260px; border: 0; border-radius: 18px;
+    font-size: 28px; font-weight: 800; color: #fff; text-align: center; }
+  .stage.idle { background: var(--btn); color: var(--btntext); }
+  .stage.wait { background: #c0392b; }
+  .stage.go { background: #2e9d4e; }
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="/app/games.js"></script>
+<script src="/app/games2.js"></script>
 <script>
 (function () {
   "use strict";
   var G = window.Games;
+  var G2 = window.Games2;
   var tg = window.Telegram && window.Telegram.WebApp;
   var app = document.getElementById("app");
   var cleanup = null;
@@ -114,6 +139,10 @@
     { id: "mines", icon: "💣", title: "Сапёр", desc: "Найди все мины", run: playMines },
     { id: "memory", icon: "🧠", title: "Память", desc: "Найди пары", run: playMemory },
     { id: "snake", icon: "🐍", title: "Змейка", desc: "Не врежься", run: playSnake },
+    { id: "shadow", icon: "🥷", title: "Тень", desc: "Прокрадись мимо стражи", run: playShadow },
+    { id: "who", icon: "🕵️", title: "Найди мафию", desc: "Логические загадки", run: playWho },
+    { id: "safe", icon: "🔓", title: "Взлом сейфа", desc: "Подбери код", run: playSafe },
+    { id: "draw", icon: "🤠", title: "Дуэль на реакцию", desc: "Кто быстрее на курок", run: playDraw },
   ];
 
   function showMenu() {
@@ -338,6 +367,268 @@
     cleanup = function () { stop(); document.removeEventListener("keydown", key); };
     store.get("bestSnake").then(function (v) { best = +v || 0; });
     reset();
+  }
+
+  // ---------- Взлом сейфа ----------
+  function playSafe() {
+    var N = G2.CODE_LEN, secret, hist, cur, over, best = 0, info = "";
+    app.innerHTML = topbar("Попытка") + "<div id='log' class='log'></div><div class='codebox' id='cur'></div>" +
+      "<div class='keypad' id='kp'></div><div class='msg' id='msg'></div>" +
+      "<div class='row'><button class='btn alt' id='hintb'>💡 Сколько вариантов осталось?</button></div>" +
+      "<p class='hint' style='text-align:center'>Код из " + N + " разных цифр. 🐂 — цифра на своём месте, 🐄 — цифра есть, но стоит не там.</p>";
+    function draw() {
+      document.getElementById("log").innerHTML = hist.map(function (h, i) {
+        return "<div class='lr'><span class='n'>" + (i + 1) + "</span><b>" + h.guess.split("").join(" ") + "</b>" +
+          "<span class='bc'>🐂 " + h.bulls + "  🐄 " + h.cows + "</span></div>";
+      }).join("");
+      var boxes = "";
+      for (var i = 0; i < N; i++) boxes += "<span class='cb'>" + (cur[i] !== undefined ? cur[i] : "·") + "</span>";
+      document.getElementById("cur").innerHTML = boxes;
+      var kp = "";
+      for (var d = 0; d <= 9; d++) {
+        kp += "<button class='btn alt' data-k='" + d + "'" + (cur.indexOf(String(d)) >= 0 || over ? " disabled" : "") + ">" + d + "</button>";
+      }
+      kp += "<button class='btn alt' data-k='back'>⌫</button><button class='btn' data-k='ok'>Ввод</button>";
+      document.getElementById("kp").innerHTML = kp;
+      setText("score", hist.length);
+      setText("best", best || "–");
+      setText("msg", info);
+    }
+    function reset() {
+      secret = G2.newCode(Math.random); hist = []; cur = []; over = false; info = ""; draw();
+    }
+    function press(k) {
+      if (over) return;
+      info = "";
+      if (k === "back") cur.pop();
+      else if (k === "ok") {
+        var guess = cur.join("");
+        if (!G2.validCode(guess)) { info = "Введи " + N + " разных цифры"; draw(); return; }
+        var r = G2.scoreGuess(secret, guess);
+        hist.push({ guess: guess, bulls: r.bulls, cows: r.cows });
+        cur = [];
+        buzz("light");
+        if (r.bulls === N) {
+          over = true; info = "Сейф открыт за " + hist.length + " попыт. 🎉";
+          if (!best || hist.length < best) { best = hist.length; store.set("bestSafe", best); }
+          buzz("medium");
+        } else if (hist.length >= 10) {
+          over = true; info = "Сейф заклинило 😔 Код был " + secret;
+          buzz("heavy");
+        }
+      } else if (cur.length < N && cur.indexOf(k) < 0) cur.push(k);
+      draw();
+    }
+    document.getElementById("kp").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("button") : null;
+      if (b && !b.disabled) press(b.getAttribute("data-k"));
+    });
+    document.getElementById("hintb").addEventListener("click", function () {
+      if (over) return;
+      var n = G2.candidates(hist).length;
+      info = "Подходящих кодов осталось: " + n;
+      draw();
+    });
+    function key(e) {
+      if (/^[0-9]$/.test(e.key)) press(e.key);
+      else if (e.key === "Backspace") press("back");
+      else if (e.key === "Enter") press("ok");
+    }
+    document.addEventListener("keydown", key);
+    document.getElementById("again").addEventListener("click", reset);
+    cleanup = function () { document.removeEventListener("keydown", key); };
+    store.get("bestSafe").then(function (v) { best = +v || 0; draw(); });
+    reset();
+  }
+
+  // ---------- Найди мафию ----------
+  function playWho() {
+    var level = 0, puz, picked, revealed, solved = 0, best = 0, info = "", done;
+    app.innerHTML = topbar("Решено") + "<div class='row' id='lv'></div><div class='hint' id='rule' style='text-align:center'></div>" +
+      "<div id='sus'></div><div class='msg' id='msg'></div>" +
+      "<div class='row'><button class='btn alt' id='hintb'>💡 Подсказка</button><button class='btn' id='go'>Обвинить</button></div>";
+    function draw() {
+      document.getElementById("lv").innerHTML = G2.MAFIA_LEVELS.map(function (l, i) {
+        return "<button class='btn" + (i === level ? "" : " alt") + "' data-l='" + i + "'>" + l.label + "</button>";
+      }).join("");
+      setText("rule", "Среди " + puz.n + " подозреваемых ровно " + puz.k + " мафиози. Мирные говорят правду, мафия лжёт.");
+      document.getElementById("sus").innerHTML = puz.names.map(function (nm, i) {
+        var cls = "sus" + (picked.indexOf(i) >= 0 ? " pick" : "") + (revealed.indexOf(i) >= 0 ? " civ" : "");
+        return "<button class='" + cls + "' data-i='" + i + "'><b>" + esc(nm) + (revealed.indexOf(i) >= 0 ? " ✅ точно мирный" : "") +
+          "</b><span>«" + esc(G2.statementText(puz.statements[i], puz.names)) + "»</span></button>";
+      }).join("");
+      setText("score", solved);
+      setText("best", best || "–");
+      setText("msg", info);
+      document.getElementById("go").textContent = done ? "Следующая загадка" : "Обвинить (" + picked.length + "/" + puz.k + ")";
+      document.getElementById("go").disabled = !done && picked.length !== puz.k;
+      document.getElementById("hintb").disabled = done;
+    }
+    function fresh() {
+      puz = G2.newMafiaPuzzle(level, Math.random); picked = []; revealed = []; info = ""; done = false; draw();
+    }
+    document.getElementById("lv").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("button") : null;
+      if (b) { level = +b.getAttribute("data-l"); fresh(); }
+    });
+    document.getElementById("sus").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest(".sus") : null;
+      if (!b || done) return;
+      var i = +b.getAttribute("data-i"), at = picked.indexOf(i);
+      if (at >= 0) picked.splice(at, 1); else if (picked.length < puz.k) picked.push(i);
+      info = ""; buzz("light"); draw();
+    });
+    document.getElementById("hintb").addEventListener("click", function () {
+      var h = G2.hintCivilian(puz, revealed, Math.random);
+      if (h < 0) { info = "Больше подсказок нет"; } else { revealed.push(h); info = "Подсказка раскрыта: сверяй чужие слова с ним"; }
+      draw();
+    });
+    document.getElementById("go").addEventListener("click", function () {
+      if (done) { fresh(); return; }
+      if (G2.checkAccusation(puz, picked)) {
+        done = true; solved++; info = "Верно! Мафия поймана 🎉";
+        if (solved > best) { best = solved; store.set("bestWho", best); }
+        buzz("medium");
+      } else {
+        solved = 0; info = "Не угадал. Перечитай слова: мирный не лжёт, мафия лжёт."; picked = []; buzz("heavy");
+      }
+      draw();
+    });
+    document.getElementById("again").addEventListener("click", fresh);
+    store.get("bestWho").then(function (v) { best = +v || 0; draw(); });
+    fresh();
+  }
+
+  // ---------- Дуэль на реакцию ----------
+  function playDraw() {
+    var match, state, t0, botMs, timers = [], best = 0, msg = "";
+    app.innerHTML = topbar("Счёт") + "<button class='stage' id='st'></button><div class='msg' id='msg'></div>" +
+      "<p class='hint' style='text-align:center'>Жди сигнала и жми как можно быстрее. До сигнала нажмёшь — проиграл раунд. Играем до трёх побед.</p>";
+    var st = document.getElementById("st");
+    function clear() { timers.forEach(clearTimeout); timers = []; }
+    function view(cls, text) { st.className = "stage " + cls; st.textContent = text; }
+    function score() { setText("score", match.player + " : " + match.bot); setText("best", best ? best + " мс" : "–"); setText("msg", msg); }
+    function reset() { clear(); match = G2.newReactionMatch(); state = "idle"; msg = ""; view("idle", "Нажми, чтобы начать"); score(); }
+    function begin() {
+      state = "wait"; msg = ""; view("wait", "Жди сигнала…"); score();
+      botMs = G2.botReaction(match.round, Math.random);
+      timers.push(setTimeout(function () {
+        state = "go"; t0 = performance.now(); view("go", "СТРЕЛЯЙ!"); buzz("medium");
+        timers.push(setTimeout(function () { if (state === "go") finish(null, true); }, botMs));
+      }, G2.waitTime(Math.random)));
+    }
+    function finish(ms, botFirst) {
+      clear();
+      var winner = botFirst ? "bot" : G2.judgeRound(ms, botMs);
+      G2.applyRound(match, winner, ms);
+      if (winner === "player" && ms !== null && (!best || ms < best)) { best = Math.round(ms); store.set("bestReact", best); }
+      if (botFirst) msg = "Бот выстрелил первым (" + botMs + " мс) 💥";
+      else if (ms === null) msg = "Рано! Выстрел до сигнала 🙈";
+      else if (ms < G2.MIN_HUMAN_MS) msg = "Слишком рано, это не реакция, а угадывание";
+      else msg = (winner === "player" ? "Быстрее бота! " : "Бот успел: ") + Math.round(ms) + " мс против " + botMs + " мс";
+      if (match.over) {
+        msg += match.winner === "player" ? "  🏆 Победа в дуэли!" : "  💀 Бот победил";
+        state = "over"; view("idle", "Ещё одна дуэль?");
+      } else { state = "idle"; view("idle", "Дальше"); }
+      buzz(winner === "player" ? "medium" : "heavy");
+      score();
+    }
+    st.addEventListener("click", function () {
+      if (state === "idle") begin();
+      else if (state === "over") reset();
+      else if (state === "wait") finish(null, false);
+      else if (state === "go") finish(performance.now() - t0, false);
+    });
+    document.getElementById("again").addEventListener("click", reset);
+    cleanup = clear;
+    store.get("bestReact").then(function (v) { best = +v || 0; score(); });
+    reset();
+  }
+
+  // ---------- Тень ----------
+  function playShadow() {
+    var S = G2.W, lvIndex = 0, best = 0, lvl, ps, hist, msg = "", solLen = 0;
+    app.innerHTML = topbar("Уровень") + "<canvas id='c'></canvas><div class='msg' id='msg'></div>" +
+      "<div class='pad'><span></span><button class='btn alt' data-d='up'>▲</button><span></span>" +
+      "<button class='btn alt' data-d='left'>◀</button><button class='btn alt' data-d='wait'>Ждать</button>" +
+      "<button class='btn alt' data-d='right'>▶</button><span></span><button class='btn alt' data-d='down'>▼</button><span></span></div>" +
+      "<div class='row'><button class='btn alt' id='undo'>↶ Отмена хода</button></div>" +
+      "<p class='hint' style='text-align:center'>Дойди до двери 🚪. Красные клетки стражи заметят на этом ходу: не становись на них и не стой в них. «Ждать» — переждать ход.</p>";
+    var canvas = document.getElementById("c");
+    var size = Math.floor(Math.min(window.innerWidth - 32, 400) / S) * S || S * 40;
+    canvas.width = canvas.height = size;
+    var ctx = canvas.getContext("2d"), cell = size / S;
+    function drawCell(c, color) { ctx.fillStyle = color; ctx.fillRect(c[0] * cell + 1, c[1] * cell + 1, cell - 2, cell - 2); }
+    function draw() {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, size, size);
+      for (var i = 0; i < S * S; i++) {
+        if (lvl.walls[i]) drawCell([i % S, Math.floor(i / S)], "#555b66");
+      }
+      var danger = G2.visionCells(lvl, ps.t).concat(G2.visionCells(lvl, ps.t + 1));
+      danger.forEach(function (c) { drawCell(c, "rgba(229,72,77,.38)"); });
+      ctx.font = Math.floor(cell * 0.7) + "px sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      function glyph(c, ch) { ctx.fillText(ch, c[0] * cell + cell / 2, c[1] * cell + cell / 2 + 2); }
+      glyph(lvl.exit, "🚪");
+      lvl.guards.forEach(function (g) {
+        var s = G2.guardAt(g, ps.t);
+        glyph([s.x, s.y], "👮");
+        ctx.fillStyle = "#e5484d";
+        var cx = s.x * cell + cell / 2 + s.dx * cell * 0.42, cy = s.y * cell + cell / 2 + s.dy * cell * 0.42;
+        ctx.beginPath(); ctx.arc(cx, cy, cell * 0.08, 0, 6.3); ctx.fill();
+      });
+      glyph([ps.x, ps.y], ps.caught ? "😵" : ps.won ? "😎" : "🥷");
+      setText("score", lvIndex + 1);
+      setText("best", best ? best : "–");
+      setText("msg", msg);
+    }
+    function load(i) {
+      lvIndex = i; lvl = G2.makeLevel(i);
+      var sol = G2.solve(lvl); solLen = sol ? sol.length : 0;
+      ps = { x: lvl.start[0], y: lvl.start[1], t: 0, caught: false, won: false }; hist = [];
+      msg = ""; draw();
+    }
+    function move(name) {
+      if (ps.caught) return;
+      if (ps.won) { load(lvIndex + 1); return; }
+      var r = G2.play(lvl, ps, name);
+      if (!r) { buzz("light"); return; }
+      hist.push(ps);
+      ps = { x: r.x, y: r.y, t: r.t, caught: r.caught, won: r.won };
+      if (r.caught) { msg = "Тебя заметили! Отмени ход или начни заново"; buzz("heavy"); }
+      else if (r.won) {
+        msg = "Уровень пройден за " + (hist.length) + " ходов (лучшее решение — " + solLen + "). Коснись поля — дальше";
+        if (lvIndex + 1 > best) { best = lvIndex + 1; store.set("bestShadow", best); }
+        buzz("medium");
+      } else buzz("light");
+      draw();
+    }
+    function undo() {
+      if (!hist.length) return;
+      ps = hist.pop(); msg = ""; draw();
+    }
+    Array.prototype.forEach.call(app.querySelectorAll(".pad button"), function (b) {
+      b.addEventListener("click", function () { move(b.getAttribute("data-d")); });
+    });
+    document.getElementById("undo").addEventListener("click", undo);
+    canvas.addEventListener("click", function () { if (ps.won) move("wait"); });
+    var sx = 0, sy = 0;
+    canvas.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    canvas.addEventListener("touchend", function (e) {
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+      move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+    }, { passive: true });
+    function key(e) {
+      var m = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", " ": "wait" }[e.key];
+      if (m) { e.preventDefault(); move(m); } else if (e.key === "z") undo();
+    }
+    document.addEventListener("keydown", key);
+    document.getElementById("again").addEventListener("click", function () { load(lvIndex); });
+    cleanup = function () { document.removeEventListener("keydown", key); };
+    store.get("bestShadow").then(function (v) { best = +v || 0; if (best > 0 && lvIndex === 0 && !hist.length) load(Math.min(best, 999)); else draw(); });
+    load(0);
   }
 
   showMenu();
