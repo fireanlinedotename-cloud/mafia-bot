@@ -75,6 +75,8 @@
   .stage.idle { background: var(--btn); color: var(--btntext); }
   .stage.wait { background: #c0392b; }
   .stage.go { background: #2e9d4e; }
+  .card.hero { grid-column: span 2; background: linear-gradient(135deg, #0b1230, #1c2c63); color: #fff; }
+  .card.hero .d { color: #9fb2e8; }
 </style>
 </head>
 <body>
@@ -135,6 +137,7 @@
   function leave() { if (cleanup) { cleanup(); cleanup = null; } }
 
   var GAMES = [
+    { id: "courier", icon: "🌃", title: "Ночной курьер", desc: "3D-стелс с сюжетом · включи звук", hero: true, run: function () { location.href = "/app/courier/index.html"; } },
     { id: "2048", icon: "🔢", title: "2048", desc: "Сливай плитки", run: play2048 },
     { id: "mines", icon: "💣", title: "Сапёр", desc: "Найди все мины", run: playMines },
     { id: "memory", icon: "🧠", title: "Память", desc: "Найди пары", run: playMemory },
@@ -152,7 +155,7 @@
     var hello = user && user.first_name ? "Привет, " + esc(user.first_name) + "! " : "";
     app.innerHTML = "<h1>🎮 Мини-игры</h1><p class='hint'>" + hello + "Выбирай и играй.</p><div class='grid'>" +
       GAMES.map(function (g) {
-        return "<button class='card' data-id='" + g.id + "'><span class='ic'>" + g.icon + "</span><b>" +
+        return "<button class='card" + (g.hero ? " hero" : "") + "' data-id='" + g.id + "'><span class='ic'>" + g.icon + "</span><b>" +
           g.title + "</b><span class='d'>" + g.desc + "</span></button>";
       }).join("") + "</div>";
     Array.prototype.forEach.call(app.querySelectorAll(".card"), function (el) {
