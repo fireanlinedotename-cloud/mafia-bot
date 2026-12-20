@@ -40,6 +40,17 @@ for (let i = 0; i < 5; i++) {
   }
 }
 
+// на углу маршрута дрон останавливается и осматривается
+{
+  const d = C.newDrone([[0, 0], [4, 0]], 0);
+  let waited = 0, prev = null;
+  for (let i = 0; i < 400; i++) {
+    const before = [d.x, d.y]; C.moveDrone(d, 0.05, 1.0, 1.0);
+    if (d.wait > 0 && before[0] === d.x && before[1] === d.y) waited += 0.05;
+  }
+  assert(waited > 1.5, "дрон ждёт на углах, ждал " + waited);
+}
+
 // стены закрывают обзор и свет
 {
   const L = C.makeLevel(0);

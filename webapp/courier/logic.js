@@ -15,11 +15,11 @@
 
   // Главы: размер города, дроны, посылки, скорость дронов, доля парков/площадей.
   const LEVELS = [
-    { size: 13, drones: 1, parcels: 2, speed: 1.0, open: 0.30 },
-    { size: 13, drones: 2, parcels: 3, speed: 1.1, open: 0.30 },
-    { size: 17, drones: 3, parcels: 3, speed: 1.2, open: 0.35 },
-    { size: 17, drones: 4, parcels: 4, speed: 1.3, open: 0.40 },
-    { size: 17, drones: 5, parcels: 5, speed: 1.4, open: 0.45 },
+    { size: 13, drones: 1, parcels: 2, speed: 1.0, open: 0.30, pause: 0.6 },
+    { size: 13, drones: 2, parcels: 3, speed: 1.1, open: 0.30, pause: 0.9 },
+    { size: 17, drones: 3, parcels: 3, speed: 1.2, open: 0.35, pause: 1.1 },
+    { size: 17, drones: 4, parcels: 4, speed: 1.3, open: 0.40, pause: 1.3 },
+    { size: 17, drones: 5, parcels: 5, speed: 1.4, open: 0.45, pause: 1.5 },
   ];
 
   function mulberry32(a) {
@@ -107,11 +107,19 @@
     return { a, b, len, dx: (b[0] - a[0]) / len, dy: (b[1] - a[1]) / len };
   }
 
-  function moveDrone(d, dt, speed) {
+  /** pause: сколько секунд дрон «осматривается» на углу маршрута (луч ходит из стороны в сторону). */
+  function moveDrone(d, dt, speed, pause) {
+    if (d.wait > 0) {
+      d.wait -= dt; d.phase += dt * 2.2;
+      const s0 = segInfo(d);
+      d.heading = Math.atan2(s0.dy, s0.dx) + Math.sin(d.phase) * 1.1;
+      return;
+    }
     let left = speed * dt;
     while (left > 0) {
       const s = segInfo(d), room = s.len - d.off;
-      if (left < room) { d.off += left; left = 0; } else { left -= room; d.off = 0; d.seg = (d.seg + 1) % d.route.length; }
+      if (left < room) { d.off += left; left = 0; }
+      else { left -= room; d.off = 0; d.seg = (d.seg + 1) % d.route.length; if (pause > 0) { d.wait = pause; left = 0; } }
     }
     const s = segInfo(d);
     d.x = s.a[0] + s.dx * d.off; d.y = s.a[1] + s.dy * d.off;
@@ -183,7 +191,7 @@
     if (p.moving) { movePlayer(L, p, ix * PLAYER_SPEED * dt, iy * PLAYER_SPEED * dt); p.face = Math.atan2(iy, ix); }
     let top = 0;
     for (const d of st.drones) {
-      moveDrone(d, dt, L.speed);
+      moveDrone(d, dt, L.speed, L.spec.pause);
       const s = sees(L, d, p.x, p.y);
       if (s > 0) d.alert = Math.min(1, d.alert + (dt / FILL_TIME) * s * 1.4);
       else d.alert = Math.max(0, d.alert - dt / COOL_TIME);
