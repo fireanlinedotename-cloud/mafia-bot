@@ -108,12 +108,39 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} },
 };
 
-// ---------------- звук (настоящие записи Kenney, перекодированы в mp3) ----------------
-const audio = { ctx: null, buf: {}, gain: null, walk: null, amb: null, muted: store.get("courierMute") === "1", ready: false };
+const CB = "https://cdn.jsdelivr.net/gh/KenneyNL/Starter-Kit-City-Builder@4535092b740b378b700efd9df9e27a631815b84a/models/";
+const PF = "https://cdn.jsdelivr.net/gh/KenneyNL/Starter-Kit-3D-Platformer@3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0/models/";
+const FP = "https://cdn.jsdelivr.net/gh/KenneyNL/Starter-Kit-FPS@185fd2326d74a5cf858cffc616f87cf9696f9cc0/models/";
+const CB_SND = CB.replace("models/", "sounds/"), PF_SND = PF.replace("models/", "sounds/"), FP_SND = FP.replace("models/", "sounds/");
+// ---------------- звук (настоящие записи Kenney, без синтеза) ----------------
+const SND = {
+  amb: [CB_SND, "ambience"], walk: [PF_SND, "walking"], coin: [PF_SND, "coin"],
+  attack: [FP_SND, "enemy_attack"], alert: [FP_SND, "enemy_hurt"], done: [CB_SND, "placement-b"], tick: [CB_SND, "rotate"],
+};
+const audio = { ctx: null, buf: {}, gain: null, walk: null, amb: null, muted: store.get("courierMute") === "1", ready: false, raw: null };
 async function loadSounds() {
-  let s = "";
-  for (let i = 0; i < 3; i++) s += await (await fetch("./snd/part" + i + ".txt")).text();
-  audio.raw = JSON.parse(s);
+  const raw = {};
+  await Promise.all(Object.keys(SND).map(async (k) => {
+    try { const r = await fetch(SND[k][0] + SND[k][1] + ".ogg"); if (r.ok) raw[k] = await r.arrayBuffer(); } catch (e) {}
+  }));
+  audio.raw = raw;
+}
+function loadScript(src) {
+  return new Promise((res, rej) => { const el = document.createElement("script"); el.charset = "UTF-8"; el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+}
+let vorbis = null;
+// Часть телефонов (iPhone) не умеет Ogg Vorbis сама, для них подгружаем маленький декодер.
+async function decodeOgg(ab) {
+  try { return await new Promise((res, rej) => audio.ctx.decodeAudioData(ab.slice(0), res, rej)); } catch (e) {}
+  if (!vorbis) {
+    await loadScript("https://cdn.jsdelivr.net/npm/@wasm-audio-decoders/ogg-vorbis@0.1.20/dist/ogg-vorbis-decoder.min.js");
+    vorbis = new window["ogg-vorbis-decoder"].OggVorbisDecoder(); await vorbis.ready;
+  }
+  await vorbis.reset();
+  const r = await vorbis.decodeFile(new Uint8Array(ab));
+  const out = audio.ctx.createBuffer(r.channelData.length, r.samplesDecoded, r.sampleRate);
+  r.channelData.forEach((ch, i) => out.copyToChannel(ch, i));
+  return out;
 }
 async function unlockAudio() {
   if (audio.ready || !audio.raw) return;
@@ -124,13 +151,9 @@ async function unlockAudio() {
   audio.ready = true;
   if (audio.ctx.state === "suspended") { try { await audio.ctx.resume(); } catch (e) {} }
   for (const k of Object.keys(audio.raw)) {
-    try {
-      const bin = atob(audio.raw[k]), u = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-      audio.buf[k] = await new Promise((res, rej) => audio.ctx.decodeAudioData(u.buffer, res, rej));
-    } catch (e) {}
+    try { audio.buf[k] = await decodeOgg(audio.raw[k]); } catch (e) {}
   }
-  startLoop("amb", 0.55);
+  startLoop("amb", 0.5);
   startLoop("walk", 0);
 }
 function startLoop(name, vol) {
@@ -154,9 +177,6 @@ $("mute").textContent = audio.muted ? "🔇" : "🔊";
 $("mute").addEventListener("click", () => setMuted(!audio.muted));
 
 // ---------------- three.js ----------------
-const CB = "https://cdn.jsdelivr.net/gh/KenneyNL/Starter-Kit-City-Builder@4535092b740b378b700efd9df9e27a631815b84a/models/";
-const PF = "https://cdn.jsdelivr.net/gh/KenneyNL/Starter-Kit-3D-Platformer@3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0/models/";
-const FP = "https://cdn.jsdelivr.net/gh/KenneyNL/Starter-Kit-FPS@185fd2326d74a5cf858cffc616f87cf9696f9cc0/models/";
 const MODELS = {
   "road-straight": CB, "road-straight-lightposts": CB, "road-corner": CB, "road-split": CB, "road-intersection": CB,
   "pavement": CB, "grass-trees": CB, "grass-trees-tall": CB,
