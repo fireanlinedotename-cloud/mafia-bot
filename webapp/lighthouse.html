@@ -28,12 +28,12 @@ let isHost=false,peer,conns=[],hostConn,myId='h',code='';
 let others={},S={f:[0,0,0],lever:0,gen:false,done:false,m:[0,-40]};
 let x=0,z=8,yaw=0,pitch=0,running=false,note='',noteT=0;
 
-const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x070d12,.055);
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x14232f,.03);
 const cam=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,120);cam.rotation.order='YXZ';scene.add(cam);
-const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);R.setClearColor(0x070d12);document.body.prepend(R.domElement);
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);R.setClearColor(0x14232f);document.body.prepend(R.domElement);
 addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
-scene.add(new THREE.HemisphereLight(0x5b7690,0x101008,.45));
-const torch=new THREE.SpotLight(0xfff1cc,1.6,30,.42,.5);cam.add(torch);cam.add(torch.target);torch.target.position.set(0,0,-1);
+scene.add(new THREE.HemisphereLight(0x9fbcd8,0x3c3a2c,1.5));
+const torch=new THREE.SpotLight(0xfff1cc,2.2,42,.56,.6);cam.add(torch);cam.add(torch.target);torch.target.position.set(0,0,-1);
 function mesh(g,c,px,py,pz,glow){const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:c,emissive:glow||0}));m.position.set(px,py,pz);scene.add(m);return m}
 const ground=mesh(new THREE.PlaneGeometry(90,110),0x3a3a2c,0,0,-18);ground.rotation.x=-Math.PI/2;
 const sea=mesh(new THREE.PlaneGeometry(200,60),0x0d2634,0,.02,42);sea.rotation.x=-Math.PI/2;
