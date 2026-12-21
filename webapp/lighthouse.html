@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Последний маяк</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#05090d;color:#dfe8ea;font:16px Georgia,serif;touch-action:none;user-select:none}
+canvas{display:block}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;justify-content:center;align-items:center;background:#05090d;padding:24px;text-align:center}
+h1{font-weight:400;font-size:34px;margin:0;color:#f3d68a}
+button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #6d7f86;background:#132028;color:inherit;width:230px;box-sizing:border-box;text-align:center}
+#hud{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}
+#act{position:fixed;right:20px;bottom:34px;width:110px;height:110px;border-radius:50%;display:none}
+</style></head><body>
+<div id="menu"><h1>Последний маяк</h1><div>Глава 1. Берег</div>
+<button id="host">Создать игру</button>
+<input id="code" maxlength="4" placeholder="Код друга" autocomplete="off">
+<button id="join">Войти по коду</button><div id="msg"></div></div>
+<div id="hud"></div><button id="act">Взять</button>
+<script>
+const $=id=>document.getElementById(id);
+if(window.Telegram){Telegram.WebApp.ready();Telegram.WebApp.expand();Telegram.WebApp.disableVerticalSwipes&&Telegram.WebApp.disableVerticalSwipes()}
+const FUSES=[[-22,-8],[19,-17],[4,-34]],GEN=[-6,-22],LEVER=[14,-4],TOWER=[0,-46];
+let isHost=false,peer,conns=[],hostConn,myId='h',code='';
+let others={},S={f:[0,0,0],lever:0,gen:false,done:false,m:[0,-40]};
+let x=0,z=8,yaw=0,pitch=0,running=false,note='',noteT=0;
+
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x070d12,.055);
+const cam=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,120);cam.rotation.order='YXZ';scene.add(cam);
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);R.setClearColor(0x070d12);document.body.prepend(R.domElement);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+scene.add(new THREE.HemisphereLight(0x5b7690,0x101008,.45));
+const torch=new THREE.SpotLight(0xfff1cc,1.6,30,.42,.5);cam.add(torch);cam.add(torch.target);torch.target.position.set(0,0,-1);
+function mesh(g,c,px,py,pz,glow){const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:c,emissive:glow||0}));m.position.set(px,py,pz);scene.add(m);return m}
+const ground=mesh(new THREE.PlaneGeometry(90,110),0x3a3a2c,0,0,-18);ground.rotation.x=-Math.PI/2;
+const sea=mesh(new THREE.PlaneGeometry(200,60),0x0d2634,0,.02,42);sea.rotation.x=-Math.PI/2;
+// деревья одинаковые у всех игроков
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const trees=[],spots=[...FUSES,GEN,LEVER,TOWER,[0,8]];
+while(trees.length<120){const a=rnd()*76-38,b=rnd()*56-44;if(spots.some(s=>Math.hypot(a-s[0],b-s[1])<4))continue;trees.push([a,b]);
+ mesh(new THREE.CylinderGeometry(.25,.35,2,6),0x3b2a1c,a,1,b);mesh(new THREE.ConeGeometry(1.4,4,7),0x17352a,a,3.6,b)}
+const fuseM=FUSES.map(p=>mesh(new THREE.BoxGeometry(.4,.4,.4),0xffc94d,p[0],.6,p[1],0x8a5a00));
+const genM=mesh(new THREE.BoxGeometry(2,1.3,1.2),0x7a3b32,GEN[0],.65,GEN[1]);
+const leverM=mesh(new THREE.BoxGeometry(.25,1.4,.25),0xb8c4c8,LEVER[0],.7,LEVER[1],0x222a2c);
+mesh(new THREE.CylinderGeometry(2,3,16,12),0xb9b4a6,TOWER[0],8,TOWER[1]);
+const lamp=mesh(new THREE.SphereGeometry(1.4,12,8),0x333333,TOWER[0],17,TOWER[1]);lamp.material.fog=false;
+const monster=new THREE.Group();scene.add(monster);
+const body=new THREE.Mesh(new THREE.CylinderGeometry(.2,.55,2.6,7),new THREE.MeshLambertMaterial({color:0x050505}));body.position.y=1.3;monster.add(body);
+[-.14,.14].forEach(e=>{const eye=new THREE.Mesh(new THREE.SphereGeometry(.06),new THREE.MeshBasicMaterial({color:0xff3b30}));eye.position.set(e,2.35,.24);monster.add(eye)});
+const avatars={};
+function avatar(id){if(!avatars[id]){const g=new THREE.Group();const b=new THREE.Mesh(new THREE.CylinderGeometry(.3,.35,1.3,8),new THREE.MeshLambertMaterial({color:0xd98c2b,emissive:0x3a2000}));b.position.y=.65;const h=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),b.material);h.position.y=1.55;g.add(b,h);scene.add(g);avatars[id]=g}return avatars[id]}
+
+function say(t){note=t;noteT=performance.now()+3500}
+const near=(px,pz,p,r=2.6)=>Math.hypot(px-p[0],pz-p[1])<r;
+const everyone=()=>({...others,[myId]:{x,z,yaw}});
+// ведущий решает, что произошло
+function hostAct(p){
+ FUSES.forEach((f,i)=>{if(!S.f[i]&&near(p.x,p.z,f))S.f[i]=1});
+ if(near(p.x,p.z,LEVER))S.lever=Date.now()+25000;
+ if(near(p.x,p.z,GEN,3)&&!S.gen&&S.f.every(Boolean)){
+  const all=Object.values(everyone());
+  const held=all.length>1?all.some(o=>near(o.x,o.z,LEVER)):S.lever>Date.now();
+  if(held)S.gen=true}
+}
+function hostStep(dt){
+ const all=Object.entries(everyone());
+ if(S.gen&&all.some(([,p])=>near(p.x,p.z,TOWER,5)))S.done=true;
+ if(!S.f.some(Boolean)||S.done)return;
+ const [mx,mz]=S.m;
+ const lit=all.some(([,p])=>{const dx=mx-p.x,dz=mz-p.z,d=Math.hypot(dx,dz)||1;return d<18&&(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)/d>.93});
+ let best,bd=1e9;all.forEach(([id,p])=>{const d=Math.hypot(p.x-mx,p.z-mz);if(d<bd){bd=d;best=[id,p]}});
+ if(!lit){S.m=[mx+(best[1].x-mx)/bd*1.7*dt,mz+(best[1].z-mz)/bd*1.7*dt];
+  if(bd<1.2){S.m=[Math.random()*60-30,-42];if(best[0]===myId)caught();else conns.find(c=>c.peer===best[0])?.send({t:'caught'})}}
+}
+function caught(){x=0;z=8;yaw=0;say('Оно тебя схватило. Ты снова на берегу')}
+
+function goal(){const n=S.f.filter(Boolean).length;
+ if(S.done)return 'Дверь маяка открыта. Конец первой главы';
+ if(S.gen)return 'Свет есть! Бегите к маяку';
+ if(n<3)return 'Найдите предохранители: '+n+'/3'+(n?'. Оно боится фонаря':'');
+ return 'Запустите генератор: один держит рычаг, другой жмёт у генератора (в одиночку есть 25 секунд)'}
+function action(){if(isHost)hostAct({x,z,yaw});else hostConn?.send({t:'act'})}
+$('act').onclick=action;
+
+function start(){running=true;$('menu').style.display='none';$('act').style.display='block'}
+function fail(e){$('msg').textContent='Не получилось соединиться ('+(e.type||e)+'). Попробуйте ещё раз'}
+$('host').onclick=()=>{
+ code=Math.random().toString(36).slice(2,6).toUpperCase().padEnd(4,'X');$('msg').textContent='Создаю…';
+ peer=new Peer('lmk1-'+code);peer.on('error',fail);
+ peer.on('open',()=>{isHost=true;start();say('Код для друзей: '+code)});
+ peer.on('connection',c=>{
+  c.on('open',()=>{if(conns.length>=3)return c.close();conns.push(c);say('Друг присоединился')});
+  c.on('data',d=>{if(d.t==='pos')others[c.peer]=d.p;if(d.t==='act'&&others[c.peer])hostAct(others[c.peer])});
+  c.on('close',()=>{conns=conns.filter(k=>k!==c);delete others[c.peer]})})};
+$('join').onclick=()=>{
+ code=$('code').value.trim().toUpperCase();if(code.length!==4)return $('msg').textContent='Введите 4 знака';
+ $('msg').textContent='Подключаюсь…';peer=new Peer();peer.on('error',fail);
+ peer.on('open',id=>{myId=id;hostConn=peer.connect('lmk1-'+code,{reliable:true});
+  hostConn.on('open',start);
+  hostConn.on('data',d=>{if(d.t==='caught')caught();else{S=d.s;others=d.p;delete others[myId]}});
+  hostConn.on('close',()=>say('Ведущий вышел из игры'))})};
+
+const keys={};addEventListener('keydown',e=>{keys[e.code]=1;if(e.code==='KeyE'&&running)action()});addEventListener('keyup',e=>keys[e.code]=0);
+let move=null,look=null;const el=R.domElement;
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
+el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
+ if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY}};
+el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
+
+let last=performance.now(),sent=0;
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(running){
+  let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+  if(move){f=-move.dy/50;s=move.dx/50}
+  const l=Math.max(1,Math.hypot(f,s));f/=l;s/=l;
+  let nx=x+(-Math.sin(yaw)*f+Math.cos(yaw)*s)*4*dt,nz=z+(-Math.cos(yaw)*f-Math.sin(yaw)*s)*4*dt;
+  nx=Math.max(-40,Math.min(40,nx));nz=Math.max(-52,Math.min(11,nz));
+  if(!trees.some(t=>Math.hypot(nx-t[0],nz-t[1])<.7)&&Math.hypot(nx-TOWER[0],nz-TOWER[1])>3.4){x=nx;z=nz}
+  if(isHost)hostStep(dt);
+  if(now-sent>80){sent=now;if(isHost)conns.forEach(c=>c.send({s:S,p:everyone()}));else if(hostConn?.open)hostConn.send({t:'pos',p:{x,z,yaw}})}
+  $('hud').textContent=(now<noteT?note:goal())+(isHost?' · код '+code:'');
+  $('act').textContent=near(x,z,LEVER)?'Дёрнуть':near(x,z,GEN,3)?'Запустить':'Взять';
+ }
+ cam.position.set(x,1.6,z);cam.rotation.set(pitch,yaw,0);
+ fuseM.forEach((m,i)=>{m.visible=!S.f[i];m.rotation.y=now/600});
+ leverM.rotation.z=S.lever>Date.now()?.7:-.4;
+ genM.material.emissive.setHex(S.gen?0x553300:0);
+ lamp.material.color.setHex(S.gen?0xffe9a0:0x333333);
+ monster.visible=S.f.some(Boolean)&&!S.done;monster.position.set(S.m[0],0,S.m[1]);monster.lookAt(x,0,z);
+ for(const id in avatars)if(!others[id])avatars[id].visible=false;
+ for(const id in others){const a=avatar(id),p=others[id];a.visible=true;a.position.set(p.x,0,p.z);a.rotation.y=p.yaw}
+ R.render(scene,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
