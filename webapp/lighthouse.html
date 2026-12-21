@@ -4,6 +4,7 @@
 <title>Последний маяк</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#05090d;color:#dfe8ea;font:16px Georgia,serif;touch-action:none;user-select:none}
@@ -17,7 +18,7 @@ button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #
 <div id="menu"><h1>Последний маяк</h1><div>Глава 1. Берег</div>
 <button id="host">Создать игру</button>
 <input id="code" maxlength="4" placeholder="Код друга" autocomplete="off">
-<button id="join">Войти по коду</button><div id="msg"></div></div>
+<button id="join">Войти по коду</button><div id="msg"></div><div style="font-size:12px;opacity:.55">3D-модели (Sketchfab): монстр — youssefdarwish01, генератор — orphanrtg</div></div>
 <div id="hud"></div><button id="act">Взять</button>
 <script>
 const $=id=>document.getElementById(id);
@@ -46,6 +47,7 @@ const genM=mesh(new THREE.BoxGeometry(2,1.3,1.2),0x7a3b32,GEN[0],.65,GEN[1]);
 const leverM=mesh(new THREE.BoxGeometry(.25,1.4,.25),0xb8c4c8,LEVER[0],.7,LEVER[1],0x222a2c);
 mesh(new THREE.CylinderGeometry(2,3,16,12),0xb9b4a6,TOWER[0],8,TOWER[1]);
 const lamp=mesh(new THREE.SphereGeometry(1.4,12,8),0x333333,TOWER[0],17,TOWER[1]);lamp.material.fog=false;
+const genLight=new THREE.PointLight(0xffa040,1.3,9);genLight.position.set(GEN[0]+1,2.6,GEN[1]+1.5);scene.add(genLight);
 const monster=new THREE.Group();scene.add(monster);
 const body=new THREE.Mesh(new THREE.CylinderGeometry(.2,.55,2.6,7),new THREE.MeshLambertMaterial({color:0x050505}));body.position.y=1.3;monster.add(body);
 [-.14,.14].forEach(e=>{const eye=new THREE.Mesh(new THREE.SphereGeometry(.06),new THREE.MeshBasicMaterial({color:0xff3b30}));eye.position.set(e,2.35,.24);monster.add(eye)});
@@ -80,6 +82,25 @@ function soundStep(now,walking){
   if(d<28&&snd.growl){
    play('growl',Math.pow(1-d/28,1.5),Math.max(-1,Math.min(1,(Math.cos(yaw)*dx-Math.sin(yaw)*dz)/d)));
    growlAt=now+3500+d*150}}}
+
+// настоящие модели; пока они грузятся (или не загрузились), видны простые фигуры
+function loadModel(name,size,axis,done){
+ if(!THREE.GLTFLoader)return;
+ new THREE.GLTFLoader().load('/app/'+name+'.glb',g=>{
+  const o=g.scene,box=new THREE.Box3();o.updateMatrixWorld(true);
+  // у модели с костями размер считаем по вершинам в текущей позе, иначе он неверный
+  const v=new THREE.Vector3();
+  o.traverse(m=>{if(!m.isMesh)return;if(m.isSkinnedMesh)m.skeleton.update();
+   const p=m.geometry.attributes.position;
+   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);if(m.isSkinnedMesh)m.boneTransform(i,v);box.expandByPoint(v.applyMatrix4(m.matrixWorld))}});
+  const dim=box.getSize(new THREE.Vector3()),k=size/(axis==='y'?dim.y:Math.max(dim.x,dim.z));
+  const c=box.getCenter(new THREE.Vector3()),holder=new THREE.Group();
+  o.position.set(-c.x,-box.min.y,-c.z);holder.add(o);holder.scale.setScalar(k);
+  o.traverse(m=>{if(m.isMesh){m.frustumCulled=false;if(m.material.map)m.material.emissiveMap=m.material.map,m.material.emissive.setHex(0x383838),m.material.metalness=Math.min(m.material.metalness,.3)}});
+  done(holder)})}
+let monsterModel;
+loadModel('monster',2.6,'y',h=>{monster.children.forEach(c=>c.visible=false);monster.add(h);monsterModel=h});
+loadModel('generator',2.4,'x',h=>{h.position.set(GEN[0],0,GEN[1]);h.rotation.y=.9;scene.add(h);genM.visible=false});
 
 function say(t){note=t;noteT=performance.now()+3500}
 const near=(px,pz,p,r=2.6)=>Math.hypot(px-p[0],pz-p[1])<r;
@@ -158,9 +179,10 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  cam.position.set(x,1.6,z);cam.rotation.set(pitch,yaw,0);
  fuseM.forEach((m,i)=>{m.visible=!S.f[i];m.rotation.y=now/600});
  leverM.rotation.z=S.lever>Date.now()?.7:-.4;
- genM.material.emissive.setHex(S.gen?0x553300:0);
+ genM.material.emissive.setHex(S.gen?0x553300:0);genLight.intensity=S.gen?2.6:1.3;
  lamp.material.color.setHex(S.gen?0xffe9a0:0x333333);
  monster.visible=S.f.some(Boolean)&&!S.done;monster.position.set(S.m[0],0,S.m[1]);monster.lookAt(x,0,z);
+ if(monsterModel){monsterModel.position.y=Math.abs(Math.sin(now/230))*.08;monsterModel.rotation.z=Math.sin(now/460)*.05}
  for(const id in avatars)if(!others[id])avatars[id].visible=false;
  for(const id in others){const a=avatar(id),p=others[id];a.visible=true;a.position.set(p.x,0,p.z);a.rotation.y=p.yaw}
  if(running)soundStep(now,walking);
