@@ -137,6 +137,7 @@
   function leave() { if (cleanup) { cleanup(); cleanup = null; } }
 
   var GAMES = [
+    { id: "lighthouse", icon: "🗼", title: "Последний маяк", desc: "3D-кооператив с друзьями", hero: true, run: function () { location.href = "/app/lighthouse.html"; } },
     { id: "courier", icon: "🌃", title: "Ночной курьер", desc: "3D-стелс с сюжетом · включи звук", hero: true, run: function () { location.href = "/app/courier/index.html"; } },
     { id: "2048", icon: "🔢", title: "2048", desc: "Сливай плитки", run: play2048 },
     { id: "mines", icon: "💣", title: "Сапёр", desc: "Найди все мины", run: playMines },
@@ -146,7 +147,6 @@
     { id: "who", icon: "🕵️", title: "Найди мафию", desc: "Логические загадки", run: playWho },
     { id: "safe", icon: "🔓", title: "Взлом сейфа", desc: "Подбери код", run: playSafe },
     { id: "draw", icon: "🤠", title: "Дуэль на реакцию", desc: "Кто быстрее на курок", run: playDraw },
-    { id: "lighthouse", icon: "🗼", title: "Последний маяк", desc: "3D-кооператив с друзьями", hero: true, run: function () { location.href = "/app/lighthouse.html"; } },
   ];
 
   function showMenu() {
