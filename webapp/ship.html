@@ -4,7 +4,9 @@
 <title>Предатель на корабле</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE||document.write('<script src="https://unpkg.com/three@0.128.0/build/three.min.js"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="/app/net.js"></script>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0a1116;color:#e6eef0;font:16px Georgia,serif;touch-action:none;user-select:none}
 canvas{display:block}
@@ -12,13 +14,25 @@ canvas{display:block}
 h1{font-weight:400;font-size:30px;margin:0;color:#f3d68a}
 button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #6d7f86;background:#132028;color:inherit;width:230px;box-sizing:border-box;text-align:center}
 #hud{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}
-#bot{position:fixed;right:14px;bottom:24px;width:120px;display:none;opacity:.85}
+#bot,#go{position:fixed;right:14px;width:150px;display:none}
+#bot{bottom:24px;opacity:.85}#go{bottom:84px;background:#7a4a10}
+#acts{position:fixed;right:14px;bottom:24px;display:none;flex-direction:column;gap:10px}
+#acts button{width:140px;height:64px;border-radius:32px;display:none}
+#act{background:#1d4a3a}#sab{background:#6a1d1d}#alarm{background:#6a5a10}
+#bars{position:fixed;left:12px;bottom:18px;width:150px;display:none;font-size:12px;pointer-events:none;text-shadow:0 1px 3px #000}
+#bars div{height:8px;background:#0006;border-radius:4px;margin:2px 0 6px;overflow:hidden}#bars i{display:block;height:100%;width:0}
+#prog{position:fixed;left:30%;right:30%;top:58%;height:8px;background:#0008;display:none}#prog i{display:block;height:100%;background:#7fe0a0}
+#meet{position:fixed;inset:0;background:#0a1116ee;display:none;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:20px;overflow:auto}
 </style></head><body>
-<div id="menu"><h1>Предатель на корабле</h1><div>Ранняя версия: осмотр корабля.<br>Задания и предатель ещё впереди</div>
+<div id="menu"><h1>Предатель на корабле</h1><div>Корабль тонет. Экипаж: заделайте пробоины<br>и отправьте SOS из радиорубки.<br>Один из вас предатель.</div>
 <button id="host">Создать игру</button>
 <input id="code" maxlength="4" placeholder="Код друга" autocomplete="off">
 <button id="join">Войти по коду</button><div id="msg"></div></div>
-<div id="hud"></div><button id="bot">+ Бот</button>
+<div id="hud"></div><button id="bot">+ Бот</button><button id="go">Начать смену</button>
+<div id="bars">Вода<div><i id="wat" style="background:#3a9be0"></i></div>SOS<div><i id="sos" style="background:#7fe0a0"></i></div></div>
+<div id="prog"><i></i></div>
+<div id="acts"><button id="alarm">Тревога</button><button id="sab">Пробить</button><button id="act">Держи</button></div>
+<div id="meet"></div>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
@@ -105,6 +119,18 @@ const ROOMS=[{n:'Мостик',c:[0,-20],d:[[0,-16],[0,-18]]},{n:'Радиору
 function roomAt(px,pz){if(pz<-16)return 0;if(pz>12)return 5;if(Math.abs(px)<1.6)return -1;return pz<-4?(px<0?1:2):(px<0?3:4)}
 const free=(px,pz,r=.35)=>!solids.some(([a,b,c,d])=>px>a-r&&px<c+r&&pz>b-r&&pz<d+r);
 
+// пробоины, вода, рация, насос и тревога
+const jets=[[-4,-18],[4,-18],[-4,-6],[4,-6],[-3,9],[3,8],[0,20],[0,7]].map(([px,pz])=>{const g=new THREE.Group();g.position.set(px,0,pz);g.visible=false;scene.add(g);
+ const hole=new THREE.Mesh(new THREE.CircleGeometry(.55,9),new THREE.MeshBasicMaterial({color:0x020405}));hole.rotation.x=-Math.PI/2;hole.position.y=.02;g.add(hole);
+ g.drops=[];const m=new THREE.MeshBasicMaterial({color:0xaee4ff,transparent:true,opacity:.8});
+ for(let i=0;i<26;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(.07,5,4),m);g.add(d);g.drops.push(d)}return g});
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(14,46),new THREE.MeshStandardMaterial({color:0x1d6a8a,transparent:true,opacity:.6,roughness:.15,metalness:.3}));
+sea.rotation.x=-Math.PI/2;sea.position.set(0,0,-1);sea.visible=false;scene.add(sea);
+function sign(text,px,py,pz){const s=label(text);s.position.set(px,py,pz);scene.add(s)}
+sign('РАЦИЯ',-5.6,2.3,-10);sign('НАСОС',-3.4,2.1,4);sign('ТРЕВОГА',0,2.4,-22.6);
+cyl(.45,1,std({color:0x2f6a4a}),-3.4,.5,4);cyl(.08,1.4,steel,-3.4,1.5,4);solids.push([-3.85,3.55,-2.95,4.45]);
+add(new THREE.SphereGeometry(.22,12,8),new THREE.MeshBasicMaterial({color:0xff3525}),0,1.95,-23);
+
 // матросы
 function label(text){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
  g.font='32px Georgia';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#000';g.strokeText(text,128,42);g.fillStyle='#fff';g.fillText(text,128,42);
@@ -131,15 +157,91 @@ let botN=0;
 function addBot(){if(!isHost||Object.keys(bots).length+conns.length>=7)return say('Мест больше нет');
  botN++;const room=Math.floor(Math.random()*6),[bx,bz]=ROOMS[room].c;
  bots['b'+botN]={x:bx,z:bz,yaw:0,n:'Бот '+botN,c:(conns.length+botN)%8,room,path:[],wait:1}}
-function stepBots(dt){for(const b of Object.values(bots)){
- if(b.wait>0){b.wait-=dt;continue}
- if(!b.path.length){let to;do to=Math.floor(Math.random()*6);while(to===b.room);
-  b.path=[...ROOMS[b.room].d.slice().reverse(),...ROOMS[to].d,ROOMS[to].c.map(v=>v+Math.random()-.5)];b.room=to}
- const [tx,tz]=b.path[0],dx=tx-b.x,dz=tz-b.z,d=Math.hypot(dx,dz),s=2.4*dt;
- if(d<=s){b.x=tx;b.z=tz;b.path.shift();if(!b.path.length)b.wait=2+Math.random()*5}
- else{b.x+=dx/d*s;b.z+=dz/d*s;b.yaw=Math.atan2(-dx,-dz)}}}
-const slim=o=>Object.fromEntries(Object.entries(o).map(([k,p])=>[k,{x:p.x,z:p.z,yaw:p.yaw,n:p.n,c:p.c}]));
+function stepBots(dt){if(S.phase==='vote')return;
+ for(const [id,b] of Object.entries(bots)){
+  if(b.wait>0){b.wait-=dt;
+   if(b.goal?.kind==='fix'&&!S.leaks.some(l=>l.i===b.goal.leak))b.wait=0;
+   if(b.wait<=0){b.work=false;b.goal=null}continue}
+  if(!b.goal){b.goal=pick(id,b);b.path=route(b.x,b.z,b.goal.to[0],b.goal.to[1])}
+  if(b.path.length){const [tx,tz]=b.path[0],dx=tx-b.x,dz=tz-b.z,d=Math.hypot(dx,dz),sp=2.4*dt;
+   if(d<=sp){b.x=tx;b.z=tz;b.path.shift()}else{b.x+=dx/d*sp;b.z+=dz/d*sp;b.yaw=Math.atan2(-dx,-dz)}continue}
+  const k=b.goal.kind;if(k==='pierce')pierce(id);if(k==='alarm')alarm(id);
+  b.work=k==='fix'||k==='radio'||k==='pump';b.wait=b.work?(k==='radio'?8:6):1+Math.random()*3}}
+const slim=o=>Object.fromEntries(Object.entries(o).map(([k,p])=>[k,{x:p.x,z:p.z,yaw:p.yaw,n:p.n,c:p.c,h:p.h}]));
 
+// ---------- правила: всё считает создатель игры ----------
+const K={sos:.65,water:.75,cool:14,fix:.65};
+const HOLES=[[-4,-18],[4,-18],[-4,-6],[4,-6],[-3,9],[3,8],[0,20],[0,7]];
+const RADIO=[-5.4,-10],PUMP=[-3.4,4],WHEEL=[0,-21.9];
+const near=(p,q,r=1.8)=>Math.hypot(p.x-q[0],p.z-q[1])<r;
+const fresh=()=>({phase:'lobby',water:0,sos:0,leaks:[],dead:[],t:0,msg:'',win:'',called:[],n:0});
+let S=fresh(),traitor=null,isTraitor=false,cool={},votes={},grace=0,holding=false,prog={},seen={},myVote=null,meetKey='';
+const alive=()=>Object.keys(crew()).filter(id=>!S.dead.includes(id));
+function sendTo(id,m){conns.find(c=>c.peer===id)?.send(m)}
+function begin(){if(!isHost)return;
+ while(Object.keys(crew()).length<5)addBot();
+ const ids=Object.keys(crew());traitor=ids[Math.floor(Math.random()*ids.length)];isTraitor=traitor===myId;
+ S=fresh();S.phase='play';S.n=Date.now();grace=25;cool={};prog={};seen={};votes={};
+ for(const c of conns)c.send({t:'role',traitor:c.peer===traitor});
+ [[0,17],[-1,18],[1,18],[0,19],[-1,16],[1,16],[0,15],[0,14]].forEach(([px,pz],i)=>{const id=ids[i];if(!id)return;
+  if(bots[id]){Object.assign(bots[id],{x:px,z:pz,path:[],wait:2,goal:null})}else if(id===myId){x=px;z=pz}else sendTo(id,{t:'tp',x:px,z:pz})});
+ say(isTraitor?'Ты ПРЕДАТЕЛЬ. Топи корабль и не попадись':'Ты в экипаже. Чини пробоины и шли SOS');
+ S.leaks.push({i:2,hp:1})}
+function pierce(id){const p=crew()[id];
+ if(S.phase!=='play'||id!==traitor||S.dead.includes(id)||grace>0||(cool[id]||0)>0)return;
+ const i=HOLES.findIndex((h,k)=>near(p,h,2.6)&&!S.leaks.some(l=>l.i===k));if(i<0)return;
+ S.leaks.push({i,hp:1});cool[id]=K.cool;
+ // кто стоял рядом, тот видел
+ for(const [bid,b] of Object.entries(bots))if(bid!==id&&!S.dead.includes(bid)&&Math.hypot(b.x-p.x,b.z-p.z)<6&&roomAt(b.x,b.z)===roomAt(p.x,p.z))seen[bid]=id}
+function alarm(id){const p=crew()[id];
+ if(S.phase!=='play'||S.dead.includes(id)||S.called.includes(id)||!near(p,WHEEL,2.4))return;
+ S.called.push(id);S.phase='vote';S.t=30;votes={};S.msg=crew()[id].n+' бьёт тревогу!'}
+function vote(id,who){if(S.phase==='vote'&&!S.dead.includes(id))votes[id]=who}
+function finish(win,msg){S.phase='end';S.win=win;S.msg=msg+' Предателем был: '+(crew()[traitor]?.n||'ушедший игрок')}
+function tally(){const c={};for(const v of Object.values(votes))if(v)c[v]=(c[v]||0)+1;
+ const top=Object.entries(c).sort((a,b)=>b[1]-a[1]),all=crew();
+ S.phase='play';grace=8;
+ if(!top.length||(top[1]&&top[1][1]===top[0][1])){S.msg='Голоса разделились, за борт никто не пошёл';return}
+ const id=top[0][0];S.dead.push(id);
+ if(id===traitor)finish('crew','Предателя выбросили за борт!');
+ else S.msg=(all[id]?.n||'Матрос')+' за бортом. Это был не предатель…'}
+function hostRules(dt){
+ if(S.phase==='vote'){S.t-=dt;const live=alive();
+  for(const id of live)if(bots[id]&&!(id in votes)&&S.t<30-2-Math.random()*400*dt){
+   const others_=live.filter(k=>k!==id&&(id!==traitor||k!==traitor));
+   votes[id]=seen[id]&&live.includes(seen[id])?seen[id]:(Math.random()<.45?null:others_[Math.floor(Math.random()*others_.length)])}
+  if(S.t<=0||live.every(id=>id in votes))tally();return}
+ if(S.phase!=='play')return;
+ grace-=dt;for(const k in cool)cool[k]-=dt;
+ if(!crew()[traitor])return finish('crew','Предатель сбежал с корабля.');
+ const all=crew(),workers=alive().filter(id=>bots[id]?all[id].work:all[id].h);
+ for(const id of workers){const p=all[id];if(id===traitor)continue;
+  const l=S.leaks.find(l=>near(p,HOLES[l.i]));
+  if(l)l.hp-=dt/3.5;else if(near(p,RADIO))S.sos+=dt*K.sos;else if(near(p,PUMP))S.water=Math.max(0,S.water-dt*2.2)}
+ S.leaks=S.leaks.filter(l=>l.hp>0);
+ S.water+=S.leaks.length*dt*K.water;
+ if(S.sos>=100)return finish('crew','SOS принят, помощь идёт!');
+ if(S.water>=100)return finish('traitor','Корабль пошёл ко дну.');
+ const live=alive();if(live.length<=2&&live.includes(traitor))finish('traitor','Экипажа почти не осталось.')}
+
+// ---------- боты: поиск пути по клеткам и выбор занятия ----------
+const G=.5,GW=29,GH=93,gx=v=>Math.round((v+7)/G),gz=v=>Math.round((v+24)/G);
+let walk=null;
+function route(ax,az,bx,bz){
+ if(!walk){walk=[];for(let j=0;j<GH;j++)for(let i=0;i<GW;i++)walk.push(free(i*G-7,j*G-24,.3))}
+ const snap=(px,pz)=>{let best=-1,bd=1e9;for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){const a=gx(px)+i,b=gz(pz)+j,k=b*GW+a;
+   if(a<0||b<0||a>=GW||b>=GH||!walk[k])continue;const d=Math.hypot(a*G-7-px,b*G-24-pz);if(d<bd){bd=d;best=k}}return best};
+ const s=snap(ax,az),e=snap(bx,bz);if(s<0||e<0)return[];
+ const prev=new Int32Array(GW*GH).fill(-1),q=[s];prev[s]=s;
+ for(let h=0;h<q.length&&prev[e]<0;h++){const k=q[h],i=k%GW;
+  for(const n of [i>0?k-1:-1,i<GW-1?k+1:-1,k-GW,k+GW])if(n>=0&&n<walk.length&&walk[n]&&prev[n]<0){prev[n]=k;q.push(n)}}
+ if(prev[e]<0)return[];const out=[];for(let k=e;k!==s;k=prev[k])out.unshift([k%GW*G-7,Math.floor(k/GW)*G-24]);return out}
+function pick(id,b){const rand=()=>ROOMS[Math.floor(Math.random()*6)].c;
+ if(S.phase!=='play'||S.dead.includes(id))return{to:rand(),kind:'walk'};
+ if(id===traitor){const h=HOLES[Math.floor(Math.random()*HOLES.length)];return Math.random()<.6?{to:h,kind:'pierce'}:{to:rand(),kind:'walk'}}
+ if(seen[id]&&!S.dead.includes(seen[id])&&!S.called.includes(id))return{to:[0,-21],kind:'alarm'};
+ if(S.leaks.length&&Math.random()<K.fix){const l=S.leaks.slice().sort((a,c)=>Math.hypot(b.x-HOLES[a.i][0],b.z-HOLES[a.i][1])-Math.hypot(b.x-HOLES[c.i][0],b.z-HOLES[c.i][1]))[0];return{to:HOLES[l.i],kind:'fix',leak:l.i}}
+ const r=Math.random();return r<.3?{to:RADIO,kind:'radio'}:r<.45&&S.water>25?{to:PUMP,kind:'pump'}:{to:rand(),kind:'walk'}}
 // звук моря и шагов
 const AC=window.AudioContext||window.webkitAudioContext;let ac,gains={};
 function initSound(){if(!AC)return;if(ac)return ac.resume();ac=new AC();ac.resume();
@@ -147,7 +249,39 @@ function initSound(){if(!AC)return;if(ac)return ac.resume();ac=new AC();ac.resum
   .then(b=>ac.decodeAudioData(b,buf=>{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;s.loop=true;g.gain.value=n==='waves'?.3:0;s.connect(g);g.connect(ac.destination);s.start();gains[n]=g},()=>{})).catch(()=>{}))}
 
 function say(t){note=t;noteT=performance.now()+3500}
-function start(){running=true;$('menu').style.display='none';if(isHost)$('bot').style.display='block'}
+function start(){running=true;$('menu').style.display='none'}
+$('go').onclick=begin;
+const hold=v=>e=>{e.preventDefault();holding=v};
+$('act').onpointerdown=hold(true);$('act').onpointerup=$('act').onpointercancel=$('act').onpointerleave=hold(false);
+$('sab').onclick=()=>{if(isHost)pierce(myId);else hostConn?.send({t:'sab'})};
+$('alarm').onclick=()=>{if(isHost)alarm(myId);else hostConn?.send({t:'alarm'})};
+addEventListener('keydown',e=>{if(e.code==='KeyE')holding=true;if(e.code==='KeyQ')$('sab').onclick();if(e.code==='KeyT')$('alarm').onclick()});
+addEventListener('keyup',e=>{if(e.code==='KeyE')holding=false});
+function show(id,v,d='block'){$(id).style.display=v?d:'none'}
+function meeting(){const key=S.phase+S.n+S.called.length+(myVote===null?'':myVote);
+ if(S.phase!=='vote'){myVote=null;meetKey='';return show('meet',false)}
+ show('meet',true,'flex');const all=crew(),dead=S.dead.includes(myId);
+ if(meetKey!==key){meetKey=key;const m=$('meet');m.textContent='';
+  const h=document.createElement('div');h.id='mh';m.append(h);
+  const opts=[...Object.keys(all).filter(id=>id!==myId&&!S.dead.includes(id)),''];
+  for(const id of opts){const b=document.createElement('button');b.textContent=id?all[id].n:'Пропустить';
+   b.disabled=dead||myVote!==null;if(myVote===id)b.style.background='#7a4a10';
+   b.onclick=()=>{myVote=id;if(isHost)vote(myId,id||null);else hostConn?.send({t:'vote',who:id||null})};m.append(b)}}
+ $('mh').textContent=S.msg+' Кто предатель? '+Math.max(0,Math.ceil(S.t))+' с'}
+let toldMsg='';
+function ui(){const play=S.phase==='play',dead=S.dead.includes(myId),all=crew();
+ show('go',isHost&&(S.phase==='lobby'||S.phase==='end'));show('bot',isHost&&S.phase==='lobby');
+ $('go').textContent=S.phase==='end'?'Ещё раз':'Начать смену';
+ show('bars',S.phase!=='lobby');$('wat').style.width=Math.min(100,S.water)+'%';$('sos').style.width=Math.min(100,S.sos)+'%';
+ show('acts',play&&!dead,'flex');
+ const me={x,z},leak=S.leaks.find(l=>near(me,HOLES[l.i])),what=isTraitor?'':leak?'Заделать':near(me,RADIO)?'Слать SOS':near(me,PUMP)?'Качать':'';
+ show('act',!!what);$('act').textContent=what;if(!what)holding=false;
+ show('sab',isTraitor&&HOLES.some((h,k)=>near(me,h,2.6)&&!S.leaks.some(l=>l.i===k)));
+ show('alarm',near(me,WHEEL,2.4)&&!S.called.includes(myId));
+ show('prog',holding&&(leak||near(me,RADIO)));
+ if(holding)$('prog').firstChild.style.width=(leak?(1-leak.hp)*100:Math.min(100,S.sos))+'%';
+ if(S.msg&&S.msg!==toldMsg&&S.phase!=='vote'){toldMsg=S.msg;say(S.msg);noteT+=3000}
+ meeting()}
 function fail(e){$('msg').textContent='Не получилось соединиться ('+(e.type||e)+'). Попробуйте ещё раз'}
 $('bot').onclick=addBot;
 $('host').onclick=()=>{initSound();
@@ -155,15 +289,15 @@ $('host').onclick=()=>{initSound();
  peer=new Peer('shp1-'+code);peer.on('error',fail);
  peer.on('open',()=>{isHost=true;start();say('Код для друзей: '+code)});
  peer.on('connection',c=>{
-  c.on('open',()=>{if(conns.length+Object.keys(bots).length>=7)return c.close();conns.push(c)});
-  c.on('data',d=>{if(d.t!=='pos')return;if(!others[c.peer])say(d.p.n+' на борту');others[c.peer]={...d.p,c:(conns.indexOf(c)+1)%8}});
+  c.on('open',()=>{if(S.phase!=='lobby'&&S.phase!=='end'||conns.length+Object.keys(bots).length>=7)return c.close();conns.push(c)});
+  c.on('data',d=>{if(d.t==='sab')return pierce(c.peer);if(d.t==='alarm')return alarm(c.peer);if(d.t==='vote')return vote(c.peer,d.who);if(d.t!=='pos')return;if(!others[c.peer])say(d.p.n+' на борту');others[c.peer]={...d.p,c:others[c.peer]?.c??(conns.indexOf(c)+1)%8}});
   c.on('close',()=>{conns=conns.filter(k=>k!==c);delete others[c.peer]})})};
 $('join').onclick=()=>{initSound();
  code=$('code').value.trim().toUpperCase();if(code.length!==4)return $('msg').textContent='Введите 4 знака';
  $('msg').textContent='Подключаюсь…';peer=new Peer();peer.on('error',fail);
  peer.on('open',id=>{myId=id;hostConn=peer.connect('shp1-'+code,{reliable:true});
   hostConn.on('open',start);
-  hostConn.on('data',d=>{others=d.p});
+  hostConn.on('data',d=>{if(d.t==='role'){isTraitor=d.traitor;say(isTraitor?'Ты ПРЕДАТЕЛЬ. Топи корабль и не попадись':'Ты в экипаже. Чини пробоины и шли SOS')}else if(d.t==='tp'){x=d.x;z=d.z}else{others=d.p;S=d.s}});
   hostConn.on('close',()=>say('Ведущий вышел из игры'))})};
 
 const keys={};addEventListener('keydown',e=>keys[e.code]=1);addEventListener('keyup',e=>keys[e.code]=0);
@@ -173,23 +307,29 @@ el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;mo
  if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY}};
 el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
 
-let last=performance.now(),sent=0;
+let last=performance.now(),sent=0,ruled=performance.now();
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;let walking=false;
  if(running){
   let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
   if(move){f=-move.dy/50;s=move.dx/50}
   const l=Math.max(1,Math.hypot(f,s));f/=l;s/=l;
   const nx=x+(-Math.sin(yaw)*f+Math.cos(yaw)*s)*3.6*dt,nz=z+(-Math.cos(yaw)*f-Math.sin(yaw)*s)*3.6*dt;
-  if(free(nx,z)){walking=walking||Math.abs(nx-x)>.003;x=nx}
-  if(free(x,nz)){walking=walking||Math.abs(nz-z)>.003;z=nz}
-  if(isHost)stepBots(dt);
+  if(S.phase!=='vote'&&free(nx,z)){walking=walking||Math.abs(nx-x)>.003;x=nx}
+  if(S.phase!=='vote'&&free(x,nz)){walking=walking||Math.abs(nz-z)>.003;z=nz}
+  if(isHost){for(let left=Math.min(.5,(now-ruled)/1000);left>0;left-=.05){const q=Math.min(.05,left);stepBots(q);hostRules(q)}ruled=now}
   if(now-sent>80){sent=now;
-   if(isHost){const p=slim(crew());conns.forEach(c=>c.send({t:'s',p}))}else if(hostConn?.open)hostConn.send({t:'pos',p:{x,z,yaw,n:myName}})}
+   if(isHost){const p=slim(crew());conns.forEach(c=>c.send({t:'s',p,s:{...S,votes:Object.keys(votes).length}}))}else if(hostConn?.open)hostConn.send({t:'pos',p:{x,z,yaw,n:myName,h:holding}})}
   const r=roomAt(x,z);
-  $('hud').textContent=now<noteT?note:(r<0?'Коридор':ROOMS[r].n)+' · на борту: '+Object.keys(crew()).length+(isHost?' · код '+code:'');
+  ui();
+  const where=r<0?'Коридор':ROOMS[r].n,role=S.phase==='lobby'?'на борту: '+Object.keys(crew()).length:S.phase==='end'?S.msg:S.dead.includes(myId)?'ты за бортом (призрак)':(isTraitor?'ПРЕДАТЕЛЬ':'экипаж')+' · пробоин: '+S.leaks.length;
+  $('hud').textContent=now<noteT?note:where+' · '+role+(isHost?' · код '+code:'');
   if(gains.steps)gains.steps.gain.setTargetAtTime(walking?1.6:0,ac.currentTime,.05)}
  // корабль качает
  cam.position.set(x,1.65+(walking?Math.sin(now/130)*.035:0),z);cam.rotation.set(pitch+Math.sin(now/2100)*.008,yaw,Math.sin(now/1500)*.022);
- drawCrew(now);R.render(scene,cam)}
+ drawCrew(now);
+ for(const id in avatars)avatars[id].visible=!S.dead.includes(id);
+ jets.forEach((g,i)=>{g.visible=S.leaks.some(l=>l.i===i);if(g.visible)g.drops.forEach((d,k)=>{const t=(now/700+k/26)%1,a=k*2.4;d.position.set(Math.cos(a)*t*.7,4*t*(1-t)*1.6+.05,Math.sin(a)*t*.7)})});
+ sea.visible=S.water>1;sea.position.y=S.water/100*1.3+Math.sin(now/600)*.03;
+ R.render(scene,cam)}
 requestAnimationFrame(loop);
 </script></body></html>
