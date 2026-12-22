@@ -32,7 +32,7 @@ button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #
 <div id="bars">Вода<div><i id="wat" style="background:#3a9be0"></i></div>SOS<div><i id="sos" style="background:#7fe0a0"></i></div></div>
 <div id="prog"><i></i></div>
 <div id="acts"><button id="alarm">Тревога</button><button id="sab">Пробить</button><button id="act">Держи</button></div>
-<div id="meet"></div>
+<div id="meet"></div><canvas id="map" width="140" height="460" style="position:fixed;left:10px;top:64px;width:70px;height:230px;display:none;pointer-events:none;opacity:.85"></canvas>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
@@ -122,8 +122,8 @@ const free=(px,pz,r=.35)=>!solids.some(([a,b,c,d])=>px>a-r&&px<c+r&&pz>b-r&&pz<d
 // пробоины, вода, рация, насос и тревога
 const jets=[[-4,-18],[4,-18],[-4,-6],[4,-6],[-3,9],[3,8],[0,20],[0,7]].map(([px,pz])=>{const g=new THREE.Group();g.position.set(px,0,pz);g.visible=false;scene.add(g);
  const hole=new THREE.Mesh(new THREE.CircleGeometry(.55,9),new THREE.MeshBasicMaterial({color:0x020405}));hole.rotation.x=-Math.PI/2;hole.position.y=.02;g.add(hole);
- g.drops=[];const m=new THREE.MeshBasicMaterial({color:0xaee4ff,transparent:true,opacity:.8});
- for(let i=0;i<26;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(.07,5,4),m);g.add(d);g.drops.push(d)}return g});
+ g.drops=[];const m=new THREE.MeshBasicMaterial({color:0xaee4ff,transparent:true,opacity:.55});
+ for(let i=0;i<60;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(.016,6,5),m);d.scale.y=3;g.add(d);g.drops.push(d)}return g});
 const sea=new THREE.Mesh(new THREE.PlaneGeometry(14,46),new THREE.MeshStandardMaterial({color:0x1d6a8a,transparent:true,opacity:.6,roughness:.15,metalness:.3}));
 sea.rotation.x=-Math.PI/2;sea.position.set(0,0,-1);sea.visible=false;scene.add(sea);
 function sign(text,px,py,pz){const s=label(text);s.position.set(px,py,pz);scene.add(s)}
@@ -135,13 +135,20 @@ add(new THREE.SphereGeometry(.22,12,8),new THREE.MeshBasicMaterial({color:0xff35
 function label(text){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
  g.font='32px Georgia';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#000';g.strokeText(text,128,42);g.fillStyle='#fff';g.fillText(text,128,42);
  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.scale.set(1.4,.35,1);s.position.y=2.1;return s}
-function sailor(p){const g=new THREE.Group(),coat=std({color:COLORS[p.c%8],roughness:.9}),skin=std({color:0xc99a7a,metalness:0});
+function sailor(p){const g=new THREE.Group(),coat=std({color:COLORS[p.c%8],roughness:.9}),skin=std({color:0xc99a7a,metalness:0,roughness:.8}),
+ pants=std({color:0x252d38,roughness:1,metalness:0}),vest=std({color:0xe8661c,roughness:.9,metalness:0}),stripe=std({color:0xd9dde0,emissive:0x333333});
  const part=(geo,m,px,py,pz,par=g)=>{const o=new THREE.Mesh(geo,m);o.position.set(px,py,pz);par.add(o);return o};
- g.legs=[-.14,.14].map(e=>{const h=new THREE.Group();h.position.set(e,.75,0);g.add(h);part(new THREE.CylinderGeometry(.11,.09,.75,8),dark,0,-.37,0,h);return h});
- part(new THREE.CylinderGeometry(.24,.29,.7,10),coat,0,1.1,0);
- for(const e of [-.34,.34])part(new THREE.CylinderGeometry(.08,.07,.65,8),coat,e,1.08,0).rotation.z=e>0?.15:-.15;
- part(new THREE.SphereGeometry(.2,16,12),skin,0,1.65,0);part(new THREE.CylinderGeometry(.19,.21,.14,12),coat,0,1.83,0);
- for(const e of [-.07,.07])part(new THREE.SphereGeometry(.025,6,5),dark,e,1.68,-.185);
+ const rod=(a,b,h,m,px,py,pz,par)=>part(new THREE.CylinderGeometry(a,b,h,10),m,px,py,pz,par);
+ const ball=(r,m,px,py,pz,par)=>part(new THREE.SphereGeometry(r,14,10),m,px,py,pz,par);
+ g.legs=[-.13,.13].map(e=>{const h=new THREE.Group();h.position.set(e,.82,0);g.add(h);rod(.11,.085,.74,pants,0,-.37,0,h);
+  part(new THREE.BoxGeometry(.17,.12,.3),dark,0,-.76,-.05,h);return h});
+ rod(.24,.2,.6,coat,0,1.12,0).scale.z=.7;ball(.24,coat,0,1.4,0).scale.set(1,.55,.7);
+ rod(.265,.245,.4,vest,0,1.18,0).scale.z=.74;rod(.268,.262,.05,stripe,0,1.14,0).scale.z=.75;
+ g.arms=[-.31,.31].map(e=>{const h=new THREE.Group();h.position.set(e,1.4,0);h.rotation.z=e>0?.1:-.1;g.add(h);
+  ball(.09,coat,0,0,0,h);rod(.082,.062,.6,coat,0,-.3,0,h);ball(.065,skin,0,-.65,0,h);return h});
+ rod(.075,.085,.1,skin,0,1.55,0);ball(.175,skin,0,1.72,0).scale.y=1.12;ball(.035,skin,0,1.7,-.175);
+ for(const e of [-.065,.065])ball(.022,dark,e,1.75,-.158);
+ ball(.183,coat,0,1.8,.005).scale.set(1,.62,1);rod(.185,.185,.05,dark,0,1.8,.005);
  g.add(label(p.n));scene.add(g);return g}
 const avatars={};
 function crew(){return {...others,...bots,[myId]:{x,z,yaw,n:myName,c:0,...(others[myId]||{})}}}
@@ -150,7 +157,7 @@ function drawCrew(now){const all={...others,...bots};delete all[myId];
  for(const id in all){const p=all[id],a=avatars[id]||(avatars[id]=sailor(p));
   const moving=Math.hypot(p.x-a.position.x,p.z-a.position.z)>.02;
   if(a.seen){a.position.x+=(p.x-a.position.x)*.3;a.position.z+=(p.z-a.position.z)*.3}else{a.position.set(p.x,0,p.z);a.seen=true}
-  a.rotation.y=p.yaw;a.legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(now/110+i*Math.PI)*.6:0)}}
+  a.rotation.y=p.yaw;const sw=moving?Math.sin(now/110)*.6:0;a.legs[0].rotation.x=sw;a.legs[1].rotation.x=-sw;const work=p.h||p.work;a.arms[0].rotation.x=work?1.2+Math.sin(now/90)*.3:-sw*.8;a.arms[1].rotation.x=work?1.2-Math.sin(now/90)*.3:sw*.8}}
 
 // боты ходят из отсека в отсек через коридор
 let botN=0;
@@ -167,7 +174,7 @@ function stepBots(dt){if(S.phase==='vote')return;
    if(d<=sp){b.x=tx;b.z=tz;b.path.shift()}else{b.x+=dx/d*sp;b.z+=dz/d*sp;b.yaw=Math.atan2(-dx,-dz)}continue}
   const k=b.goal.kind;if(k==='pierce')pierce(id);if(k==='alarm')alarm(id);
   b.work=k==='fix'||k==='radio'||k==='pump';b.wait=b.work?(k==='radio'?8:6):1+Math.random()*3}}
-const slim=o=>Object.fromEntries(Object.entries(o).map(([k,p])=>[k,{x:p.x,z:p.z,yaw:p.yaw,n:p.n,c:p.c,h:p.h}]));
+const slim=o=>Object.fromEntries(Object.entries(o).map(([k,p])=>[k,{x:p.x,z:p.z,yaw:p.yaw,n:p.n,c:p.c,h:p.h||p.work}]));
 
 // ---------- правила: всё считает создатель игры ----------
 const K={sos:.65,water:.75,cool:14,fix:.65};
@@ -245,8 +252,8 @@ function pick(id,b){const rand=()=>ROOMS[Math.floor(Math.random()*6)].c;
 // звук моря и шагов
 const AC=window.AudioContext||window.webkitAudioContext;let ac,gains={};
 function initSound(){if(!AC)return;if(ac)return ac.resume();ac=new AC();ac.resume();
- ['waves','steps'].forEach(n=>fetch('/app/'+n+'.mp3').then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
-  .then(b=>ac.decodeAudioData(b,buf=>{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;s.loop=true;g.gain.value=n==='waves'?.3:0;s.connect(g);g.connect(ac.destination);s.start();gains[n]=g},()=>{})).catch(()=>{}))}
+ ['waves','steps','generator'].forEach(n=>fetch('/app/'+n+'.mp3').then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
+  .then(b=>ac.decodeAudioData(b,buf=>{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;s.loop=true;g.gain.value=n==='waves'?.3:0;if(n==='waves'){const l=ac.createBufferSource(),lg=ac.createGain(),f=ac.createBiquadFilter();l.buffer=buf;l.loop=true;l.playbackRate.value=2.4;f.type='highpass';f.frequency.value=900;lg.gain.value=0;l.connect(f);f.connect(lg);lg.connect(ac.destination);l.start();gains.leak=lg}s.connect(g);g.connect(ac.destination);s.start();gains[n]=g},()=>{})).catch(()=>{}))}
 
 function say(t){note=t;noteT=performance.now()+3500}
 function start(){running=true;$('menu').style.display='none'}
@@ -269,6 +276,18 @@ function meeting(){const key=S.phase+S.n+S.called.length+(myVote===null?'':myVot
    b.onclick=()=>{myVote=id;if(isHost)vote(myId,id||null);else hostConn?.send({t:'vote',who:id||null})};m.append(b)}}
  $('mh').textContent=S.msg+' Кто предатель? '+Math.max(0,Math.ceil(S.t))+' с'}
 let toldMsg='';
+function drawMap(now){const g=$('map').getContext('2d'),X=v=>(v+7)*10,Y=v=>(v+24)*10;
+ g.clearRect(0,0,140,460);g.fillStyle='#08141bcc';g.fillRect(0,0,140,460);
+ g.fillStyle='#8fa3ac';for(const [a,b,c,d] of solids.filter(r=>Math.max(r[2]-r[0],r[3]-r[1])>3.4&&Math.min(r[2]-r[0],r[3]-r[1])<.5))g.fillRect(X(a),Y(b),Math.max(2,(c-a)*10),Math.max(2,(d-b)*10));
+ g.font='bold 18px Georgia';g.textAlign='center';g.textBaseline='middle';
+ for(const [t,p,col] of [['S',RADIO,'#7fe0a0'],['Н',PUMP,'#6fc3ff'],['!',WHEEL,'#ffd34d']]){g.fillStyle=col;g.fillText(t,X(p[0])+(t==='S'?4:0),Y(p[1]))}
+ if(Math.sin(now/180)>-.4){g.fillStyle='#ff4a3a';for(const l of S.leaks){g.beginPath();g.arc(X(HOLES[l.i][0]),Y(HOLES[l.i][1]),8,0,7);g.fill()}}
+ g.save();g.translate(X(x),Y(z));g.rotate(-yaw);g.fillStyle='#fff';g.beginPath();g.moveTo(0,-11);g.lineTo(7,8);g.lineTo(-7,8);g.fill();g.restore()}
+let leaksWas=0,phaseWas='';
+function feel(){const h=tg&&tg.HapticFeedback;
+ if(S.leaks.length>leaksWas){h&&h.notificationOccurred('warning');if(!isTraitor)say('Новая пробоина! Смотри на карту')}
+ if(S.phase==='vote'&&phaseWas!=='vote')h&&h.notificationOccurred('error');
+ leaksWas=S.leaks.length;phaseWas=S.phase}
 function ui(){const play=S.phase==='play',dead=S.dead.includes(myId),all=crew();
  show('go',isHost&&(S.phase==='lobby'||S.phase==='end'));show('bot',isHost&&S.phase==='lobby');
  $('go').textContent=S.phase==='end'?'Ещё раз':'Начать смену';
@@ -277,10 +296,12 @@ function ui(){const play=S.phase==='play',dead=S.dead.includes(myId),all=crew();
  const me={x,z},leak=S.leaks.find(l=>near(me,HOLES[l.i])),what=isTraitor?'':leak?'Заделать':near(me,RADIO)?'Слать SOS':near(me,PUMP)?'Качать':'';
  show('act',!!what);$('act').textContent=what;if(!what)holding=false;
  show('sab',isTraitor&&HOLES.some((h,k)=>near(me,h,2.6)&&!S.leaks.some(l=>l.i===k)));
+ const wait=Math.ceil(S.cd||0);$('sab').textContent=wait>0?'Ждать '+wait+' с':'Пробить';
  show('alarm',near(me,WHEEL,2.4)&&!S.called.includes(myId));
  show('prog',holding&&(leak||near(me,RADIO)));
  if(holding)$('prog').firstChild.style.width=(leak?(1-leak.hp)*100:Math.min(100,S.sos))+'%';
  if(S.msg&&S.msg!==toldMsg&&S.phase!=='vote'){toldMsg=S.msg;say(S.msg);noteT+=3000}
+ show('map',S.phase!=='lobby');if(S.phase!=='lobby')drawMap(performance.now());feel();
  meeting()}
 function fail(e){$('msg').textContent='Не получилось соединиться ('+(e.type||e)+'). Попробуйте ещё раз'}
 $('bot').onclick=addBot;
@@ -318,18 +339,22 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
   if(S.phase!=='vote'&&free(x,nz)){walking=walking||Math.abs(nz-z)>.003;z=nz}
   if(isHost){for(let left=Math.min(.5,(now-ruled)/1000);left>0;left-=.05){const q=Math.min(.05,left);stepBots(q);hostRules(q)}ruled=now}
   if(now-sent>80){sent=now;
-   if(isHost){const p=slim(crew());conns.forEach(c=>c.send({t:'s',p,s:{...S,votes:Object.keys(votes).length}}))}else if(hostConn?.open)hostConn.send({t:'pos',p:{x,z,yaw,n:myName,h:holding}})}
+   if(isHost){const p=slim(crew());conns.forEach(c=>c.send({t:'s',p,s:{...S,votes:Object.keys(votes).length,cd:Math.max(grace,cool[c.peer]||0)}}))}else if(hostConn?.open)hostConn.send({t:'pos',p:{x,z,yaw,n:myName,h:holding}})}
   const r=roomAt(x,z);
+  if(isHost)S.cd=Math.max(grace,cool[myId]||0);
   ui();
   const where=r<0?'Коридор':ROOMS[r].n,role=S.phase==='lobby'?'на борту: '+Object.keys(crew()).length:S.phase==='end'?S.msg:S.dead.includes(myId)?'ты за бортом (призрак)':(isTraitor?'ПРЕДАТЕЛЬ':'экипаж')+' · пробоин: '+S.leaks.length;
   $('hud').textContent=now<noteT?note:where+' · '+role+(isHost?' · код '+code:'');
-  if(gains.steps)gains.steps.gain.setTargetAtTime(walking?1.6:0,ac.currentTime,.05)}
+  if(gains.steps)gains.steps.gain.setTargetAtTime(walking?1.6:0,ac.currentTime,.05);
+  const dl=Math.min(99,...S.leaks.map(l=>Math.hypot(HOLES[l.i][0]-x,HOLES[l.i][1]-z)));
+  if(gains.leak)gains.leak.gain.setTargetAtTime(dl<12?1.4*(1-dl/12):0,ac.currentTime,.1);
+  if(gains.generator)gains.generator.gain.setTargetAtTime(holding&&Math.hypot(PUMP[0]-x,PUMP[1]-z)<1.8?.7:0,ac.currentTime,.1)}
  // корабль качает
  cam.position.set(x,1.65+(walking?Math.sin(now/130)*.035:0),z);cam.rotation.set(pitch+Math.sin(now/2100)*.008,yaw,Math.sin(now/1500)*.022);
  drawCrew(now);
  for(const id in avatars)avatars[id].visible=!S.dead.includes(id);
- jets.forEach((g,i)=>{g.visible=S.leaks.some(l=>l.i===i);if(g.visible)g.drops.forEach((d,k)=>{const t=(now/700+k/26)%1,a=k*2.4;d.position.set(Math.cos(a)*t*.7,4*t*(1-t)*1.6+.05,Math.sin(a)*t*.7)})});
- sea.visible=S.water>1;sea.position.y=S.water/100*1.3+Math.sin(now/600)*.03;
+ jets.forEach((g,i)=>{g.visible=S.leaks.some(l=>l.i===i);if(g.visible)g.drops.forEach((d,k)=>{const t=(now/700+k/60)%1,a=k*2.4;d.position.set(Math.cos(a)*t*.7,4*t*(1-t)*1.6+.05,Math.sin(a)*t*.7)})});
+ sea.visible=S.water>4;sea.position.y=S.water/100*1.3+Math.sin(now/600)*.03;
  R.render(scene,cam)}
 requestAnimationFrame(loop);
 </script></body></html>
