@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Предатель на корабле</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0a1116;color:#e6eef0;font:16px Georgia,serif;touch-action:none;user-select:none}
+canvas{display:block}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;justify-content:center;align-items:center;background:#0a1116;padding:24px;text-align:center}
+h1{font-weight:400;font-size:30px;margin:0;color:#f3d68a}
+button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #6d7f86;background:#132028;color:inherit;width:230px;box-sizing:border-box;text-align:center}
+#hud{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}
+#bot{position:fixed;right:14px;bottom:24px;width:120px;display:none;opacity:.85}
+</style></head><body>
+<div id="menu"><h1>Предатель на корабле</h1><div>Ранняя версия: осмотр корабля.<br>Задания и предатель ещё впереди</div>
+<button id="host">Создать игру</button>
+<input id="code" maxlength="4" placeholder="Код друга" autocomplete="off">
+<button id="join">Войти по коду</button><div id="msg"></div></div>
+<div id="hud"></div><button id="bot">+ Бот</button>
+<script>
+const $=id=>document.getElementById(id);
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand();tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}
+const myName=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.first_name||'Матрос').slice(0,12);
+const COLORS=[0xd9502b,0x2b7fd9,0x35a853,0xe0b020,0x9b4fc9,0x20b5b0,0xd9609a,0xdddddd];
+let isHost=false,peer,conns=[],hostConn,myId='h',code='',running=false,note='',noteT=0;
+let others={},bots={},x=0,z=17,yaw=0,pitch=0;
+
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x0a1116,14,46);
+const cam=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,80);cam.rotation.order='YXZ';
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);R.setClearColor(0x0a1116);document.body.prepend(R.domElement);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+scene.add(new THREE.HemisphereLight(0xc4d8e8,0x4a3c30,.85));
+
+// текстуры рисуем на холсте: металл с заклёпками и ржавчиной, доски палубы
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function tex(draw,rx,ry){const c=document.createElement('canvas');c.width=c.height=256;draw(c.getContext('2d'));
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+function metal(base){return g=>{g.fillStyle=base;g.fillRect(0,0,256,256);
+ for(let i=0;i<2600;i++){g.fillStyle=rnd()<.5?'rgba(255,255,255,.035)':'rgba(0,0,0,.06)';g.fillRect(rnd()*256,rnd()*256,2+rnd()*5,1+rnd()*3)}
+ for(let i=0;i<14;i++){const a=rnd()*256,b=rnd()*256,r=8+rnd()*34,q=g.createRadialGradient(a,b,0,a,b,r);q.addColorStop(0,'rgba(120,55,20,.45)');q.addColorStop(1,'rgba(120,55,20,0)');g.fillStyle=q;g.fillRect(a-r,b-r,r*2,r*2)}
+ g.strokeStyle='rgba(0,0,0,.45)';g.lineWidth=3;g.strokeRect(1,1,254,254);
+ for(let i=14;i<256;i+=38)for(const [a,b] of [[i,10],[i,246],[10,i],[246,i]]){g.fillStyle='rgba(0,0,0,.5)';g.beginPath();g.arc(a+1,b+2,4,0,7);g.fill();g.fillStyle='rgba(255,255,255,.3)';g.beginPath();g.arc(a,b,3,0,7);g.fill()}}}
+function planks(g){for(let i=0;i<8;i++){g.fillStyle='hsl(26,32%,'+(20+rnd()*9)+'%)';g.fillRect(i*32,0,32,256);
+ for(let k=0;k<50;k++){g.fillStyle='rgba(0,0,0,.14)';g.fillRect(i*32+rnd()*30,rnd()*256,1,8+rnd()*40)}
+ g.fillStyle='rgba(0,0,0,.6)';g.fillRect(i*32,0,2,256);g.fillRect(i*32,rnd()*256,32,2)}}
+const std=(o)=>new THREE.MeshStandardMaterial(Object.assign({roughness:.75,metalness:.2},o));
+const wallMat=std({map:tex(metal('#69787c'),1,1)}),ceilMat=std({map:tex(metal('#3c474c'),7,23)}),floorMat=std({map:tex(planks,5,16),metalness:0});
+const rust=std({map:tex(metal('#7a5238'),1,1)}),steel=std({map:tex(metal('#8b949a'),1,1),metalness:.45,roughness:.45}),
+ wood=std({map:tex(planks,1,1),metalness:0}),dark=std({color:0x1d2326}),cloth=std({color:0x44566b,roughness:1,metalness:0});
+function add(g,m,px,py,pz){const o=new THREE.Mesh(g,m);o.position.set(px,py,pz);scene.add(o);return o}
+const box=(w,h,d,m,px,py,pz)=>add(new THREE.BoxGeometry(w,h,d),m,px,py,pz);
+const cyl=(r,h,m,px,py,pz,s=16)=>add(new THREE.CylinderGeometry(r,r,h,s),m,px,py,pz);
+
+const floor=add(new THREE.PlaneGeometry(14,46),floorMat,0,0,-1);floor.rotation.x=-Math.PI/2;
+const ceil=add(new THREE.PlaneGeometry(14,46),ceilMat,0,3.2,-1);ceil.rotation.x=Math.PI/2;
+
+// стены: [x1,z1,x2,z2], они же препятствия
+const solids=[];
+function solid(x1,z1,x2,z2){solids.push([x1,z1,x2,z2])}
+function wall(x1,z1,x2,z2){const w=x2-x1,d=z2-z1,len=Math.max(w,d),n=Math.max(1,Math.round(len/3.2));
+ for(let i=0;i<n;i++)box(w>d?w/n:w,3.2,w>d?d:d/n,wallMat,w>d?x1+w*(i+.5)/n:(x1+x2)/2,1.6,w>d?(z1+z2)/2:z1+d*(i+.5)/n);solid(x1,z1,x2,z2)}
+wall(-7.2,-24,-7,22);wall(7,-24,7.2,22);wall(-7,-24.2,7,-24);wall(-7,22,7,22.2);
+for(const s of [-1,1]){const X=s*1.6;
+ for(const [a,b] of [[-16,-11.1],[-8.9,2.9],[5.1,12]])wall(X-.1,a,X+.1,b);
+ for(const zc of [-10,4]){box(.22,.7,2.2,wallMat,X,2.85,zc);for(const e of [-1.1,1.1])box(.34,2.5,.16,rust,X,1.25,zc+e)}
+ wall(s<0?-7:1.6,-4.1,s<0?-1.6:7,-3.9);
+ for(const zc of [-16,12]){wall(s<0?-7:1.6,zc-.1,s<0?-1.6:7,zc+.1);box(.16,2.5,.34,rust,s*1.55,1.25,zc)}}
+for(const zc of [-16,12])box(3.2,.7,.22,wallMat,0,2.85,zc);
+// трубы под потолком
+for(const [px,r,m] of [[-1.25,.09,rust],[1.2,.13,steel],[.85,.06,rust]]){const p=cyl(r,28,m,px,2.95,-2,10);p.rotation.x=Math.PI/2}
+
+// мостик: штурвал, пульт, окна в ночное море
+for(const px of [-4.4,-1.5,1.5,4.4])box(2.3,1,.06,std({color:0x0b1d2b,emissive:0x0a2233}),px,2,-23.95);
+box(6,1,.8,steel,0,.5,-23.4);solid(-3,-23.8,3,-23);
+add(new THREE.TorusGeometry(.55,.06,8,24),wood,0,1.35,-22.75);
+for(let i=0;i<4;i++){const s=box(1.35,.06,.06,wood,0,1.35,-22.75);s.rotation.z=i*Math.PI/4}
+for(let i=0;i<9;i++)add(new THREE.SphereGeometry(.06,8,6),new THREE.MeshBasicMaterial({color:[0x40ff70,0xffb020,0xff4040][i%3]}),-2.4+i*.6,1.05,-23.1);
+// радиорубка
+box(.9,.9,3,wood,-6.45,.45,-10);solid(-6.9,-11.5,-6,-8.5);
+for(const dz of [-.8,.3]){box(.5,.6,.9,dark,-6.5,1.2,-10+dz);cyl(.14,.06,steel,-6.22,1.2,-10+dz).rotation.z=Math.PI/2}
+add(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:0x40ff70}),-6.22,1.45,-9.1);
+// камбуз: стол, плита, бочонки
+box(1.6,.1,3,wood,5.2,.9,-10);for(const dz of [-1.3,1.3])box(.12,.9,.12,wood,5.2,.45,-10+dz);solid(4.4,-11.5,6,-8.5);
+box(1,1,1.6,dark,6.4,.5,-14.6);solid(5.9,-15.4,6.9,-13.8);cyl(.3,.4,steel,6.3,1.2,-14.9);
+// машинное отделение: два дизеля с цилиндрами
+for(const ez of [-1,8]){box(1.8,1.1,3.2,rust,-5.6,.55,ez);for(let i=0;i<4;i++){cyl(.28,.7,steel,-5.6,1.45,ez-1.2+i*.8);cyl(.1,.5,dark,-5.6,2,ez-1.2+i*.8)}
+ const f=add(new THREE.TorusGeometry(.6,.12,8,20),dark,-4.6,.75,ez+1);f.rotation.y=Math.PI/2;solid(-6.6,ez-1.7,-4.4,ez+1.7)}
+// трюм: ящики и бочки
+for(const [px,pz,s] of [[6,-2.6,1.4],[4.6,-2.8,1],[6.1,-1,1.1],[6,9,1.5],[6,10.7,1.2],[4.4,10.8,1]]){box(s,s,s,wood,px,s/2,pz);solid(px-s/2,pz-s/2,px+s/2,pz+s/2)}
+for(const [px,pz] of [[6.3,2],[6.3,6.5],[5.4,6.7]]){cyl(.45,1.2,rust,px,.6,pz);for(const h of [.25,.95])cyl(.47,.06,dark,px,h,pz);solid(px-.45,pz-.45,px+.45,pz+.45)}
+// каюты: двухъярусные койки
+for(const s of [-1,1])for(const bz of [14.5,19]){for(const h of [.5,1.7]){box(1.8,.14,2.4,wood,s*6,h,bz);box(1.6,.18,2.2,cloth,s*6,h+.15,bz);box(1.2,.12,.5,std({color:0xd8d4c8}),s*6,h+.3,bz-.8)}
+ for(const dz of [-1.15,1.15])box(.1,2.2,.1,steel,s*5.15,1.1,bz+dz);solid(s<0?-6.9:5.1,bz-1.2,s<0?-5.1:6.9,bz+1.2)}
+
+// лампы
+for(const [px,pz] of [[0,-20],[-4.3,-10],[4.3,-10],[-4,4],[4,4],[0,0],[0,17]]){
+ cyl(.22,.14,new THREE.MeshBasicMaterial({color:0xffe2a8}),px,3.1,pz);
+ const l=new THREE.PointLight(0xffc983,.75,11,1.6);l.position.set(px,2.7,pz);scene.add(l)}
+
+const ROOMS=[{n:'Мостик',c:[0,-20],d:[[0,-16],[0,-18]]},{n:'Радиорубка',c:[-4,-10],d:[[0,-10],[-2.6,-10]]},{n:'Камбуз',c:[3,-10],d:[[0,-10],[2.6,-10]]},
+ {n:'Машинное отделение',c:[-3,4],d:[[0,4],[-2.6,4]]},{n:'Трюм',c:[3,4],d:[[0,4],[2.6,4]]},{n:'Каюты',c:[0,17],d:[[0,12],[0,14]]}];
+function roomAt(px,pz){if(pz<-16)return 0;if(pz>12)return 5;if(Math.abs(px)<1.6)return -1;return pz<-4?(px<0?1:2):(px<0?3:4)}
+const free=(px,pz,r=.35)=>!solids.some(([a,b,c,d])=>px>a-r&&px<c+r&&pz>b-r&&pz<d+r);
+
+// матросы
+function label(text){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
+ g.font='32px Georgia';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#000';g.strokeText(text,128,42);g.fillStyle='#fff';g.fillText(text,128,42);
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.scale.set(1.4,.35,1);s.position.y=2.1;return s}
+function sailor(p){const g=new THREE.Group(),coat=std({color:COLORS[p.c%8],roughness:.9}),skin=std({color:0xc99a7a,metalness:0});
+ const part=(geo,m,px,py,pz,par=g)=>{const o=new THREE.Mesh(geo,m);o.position.set(px,py,pz);par.add(o);return o};
+ g.legs=[-.14,.14].map(e=>{const h=new THREE.Group();h.position.set(e,.75,0);g.add(h);part(new THREE.CylinderGeometry(.11,.09,.75,8),dark,0,-.37,0,h);return h});
+ part(new THREE.CylinderGeometry(.24,.29,.7,10),coat,0,1.1,0);
+ for(const e of [-.34,.34])part(new THREE.CylinderGeometry(.08,.07,.65,8),coat,e,1.08,0).rotation.z=e>0?.15:-.15;
+ part(new THREE.SphereGeometry(.2,16,12),skin,0,1.65,0);part(new THREE.CylinderGeometry(.19,.21,.14,12),coat,0,1.83,0);
+ for(const e of [-.07,.07])part(new THREE.SphereGeometry(.025,6,5),dark,e,1.68,-.185);
+ g.add(label(p.n));scene.add(g);return g}
+const avatars={};
+function crew(){return {...others,...bots,[myId]:{x,z,yaw,n:myName,c:0,...(others[myId]||{})}}}
+function drawCrew(now){const all={...others,...bots};delete all[myId];
+ for(const id in avatars)if(!all[id]){scene.remove(avatars[id]);delete avatars[id]}
+ for(const id in all){const p=all[id],a=avatars[id]||(avatars[id]=sailor(p));
+  const moving=Math.hypot(p.x-a.position.x,p.z-a.position.z)>.02;
+  if(a.seen){a.position.x+=(p.x-a.position.x)*.3;a.position.z+=(p.z-a.position.z)*.3}else{a.position.set(p.x,0,p.z);a.seen=true}
+  a.rotation.y=p.yaw;a.legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(now/110+i*Math.PI)*.6:0)}}
+
+// боты ходят из отсека в отсек через коридор
+let botN=0;
+function addBot(){if(!isHost||Object.keys(bots).length+conns.length>=7)return say('Мест больше нет');
+ botN++;const room=Math.floor(Math.random()*6),[bx,bz]=ROOMS[room].c;
+ bots['b'+botN]={x:bx,z:bz,yaw:0,n:'Бот '+botN,c:(conns.length+botN)%8,room,path:[],wait:1}}
+function stepBots(dt){for(const b of Object.values(bots)){
+ if(b.wait>0){b.wait-=dt;continue}
+ if(!b.path.length){let to;do to=Math.floor(Math.random()*6);while(to===b.room);
+  b.path=[...ROOMS[b.room].d.slice().reverse(),...ROOMS[to].d,ROOMS[to].c.map(v=>v+Math.random()-.5)];b.room=to}
+ const [tx,tz]=b.path[0],dx=tx-b.x,dz=tz-b.z,d=Math.hypot(dx,dz),s=2.4*dt;
+ if(d<=s){b.x=tx;b.z=tz;b.path.shift();if(!b.path.length)b.wait=2+Math.random()*5}
+ else{b.x+=dx/d*s;b.z+=dz/d*s;b.yaw=Math.atan2(-dx,-dz)}}}
+const slim=o=>Object.fromEntries(Object.entries(o).map(([k,p])=>[k,{x:p.x,z:p.z,yaw:p.yaw,n:p.n,c:p.c}]));
+
+// звук моря и шагов
+const AC=window.AudioContext||window.webkitAudioContext;let ac,gains={};
+function initSound(){if(!AC)return;if(ac)return ac.resume();ac=new AC();ac.resume();
+ ['waves','steps'].forEach(n=>fetch('/app/'+n+'.mp3').then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
+  .then(b=>ac.decodeAudioData(b,buf=>{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;s.loop=true;g.gain.value=n==='waves'?.3:0;s.connect(g);g.connect(ac.destination);s.start();gains[n]=g},()=>{})).catch(()=>{}))}
+
+function say(t){note=t;noteT=performance.now()+3500}
+function start(){running=true;$('menu').style.display='none';if(isHost)$('bot').style.display='block'}
+function fail(e){$('msg').textContent='Не получилось соединиться ('+(e.type||e)+'). Попробуйте ещё раз'}
+$('bot').onclick=addBot;
+$('host').onclick=()=>{initSound();
+ code=Math.random().toString(36).slice(2,6).toUpperCase().padEnd(4,'X');$('msg').textContent='Создаю…';
+ peer=new Peer('shp1-'+code);peer.on('error',fail);
+ peer.on('open',()=>{isHost=true;start();say('Код для друзей: '+code)});
+ peer.on('connection',c=>{
+  c.on('open',()=>{if(conns.length+Object.keys(bots).length>=7)return c.close();conns.push(c)});
+  c.on('data',d=>{if(d.t!=='pos')return;if(!others[c.peer])say(d.p.n+' на борту');others[c.peer]={...d.p,c:(conns.indexOf(c)+1)%8}});
+  c.on('close',()=>{conns=conns.filter(k=>k!==c);delete others[c.peer]})})};
+$('join').onclick=()=>{initSound();
+ code=$('code').value.trim().toUpperCase();if(code.length!==4)return $('msg').textContent='Введите 4 знака';
+ $('msg').textContent='Подключаюсь…';peer=new Peer();peer.on('error',fail);
+ peer.on('open',id=>{myId=id;hostConn=peer.connect('shp1-'+code,{reliable:true});
+  hostConn.on('open',start);
+  hostConn.on('data',d=>{others=d.p});
+  hostConn.on('close',()=>say('Ведущий вышел из игры'))})};
+
+const keys={};addEventListener('keydown',e=>keys[e.code]=1);addEventListener('keyup',e=>keys[e.code]=0);
+let move=null,look=null;const el=R.domElement;
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o;ac&&ac.resume()};
+el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
+ if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY}};
+el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
+
+let last=performance.now(),sent=0;
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;let walking=false;
+ if(running){
+  let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+  if(move){f=-move.dy/50;s=move.dx/50}
+  const l=Math.max(1,Math.hypot(f,s));f/=l;s/=l;
+  const nx=x+(-Math.sin(yaw)*f+Math.cos(yaw)*s)*3.6*dt,nz=z+(-Math.cos(yaw)*f-Math.sin(yaw)*s)*3.6*dt;
+  if(free(nx,z)){walking=walking||Math.abs(nx-x)>.003;x=nx}
+  if(free(x,nz)){walking=walking||Math.abs(nz-z)>.003;z=nz}
+  if(isHost)stepBots(dt);
+  if(now-sent>80){sent=now;
+   if(isHost){const p=slim(crew());conns.forEach(c=>c.send({t:'s',p}))}else if(hostConn?.open)hostConn.send({t:'pos',p:{x,z,yaw,n:myName}})}
+  const r=roomAt(x,z);
+  $('hud').textContent=now<noteT?note:(r<0?'Коридор':ROOMS[r].n)+' · на борту: '+Object.keys(crew()).length+(isHost?' · код '+code:'');
+  if(gains.steps)gains.steps.gain.setTargetAtTime(walking?1.6:0,ac.currentTime,.05)}
+ // корабль качает
+ cam.position.set(x,1.65+(walking?Math.sin(now/130)*.035:0),z);cam.rotation.set(pitch+Math.sin(now/2100)*.008,yaw,Math.sin(now/1500)*.022);
+ drawCrew(now);R.render(scene,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
