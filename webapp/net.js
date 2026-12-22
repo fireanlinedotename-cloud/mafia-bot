@@ -6,7 +6,11 @@
     obj.emit = function (name, arg) { if (obj.h[name]) obj.h[name](arg); };
     return obj;
   }
+  // Пока на сервере нет адреса /relay (ответ 404), работаем по-старому через PeerJS
+  var Direct = window.Peer, useRelay = true;
+  fetch("/relay").then(function (r) { if (r.status === 404 && Direct) useRelay = false; }).catch(function () {});
   window.Peer = function (id) {
+    if (!useRelay) return id ? new Direct(id) : new Direct();
     var peer = emitter({ id: id || "g" + Math.random().toString(36).slice(2, 10) });
     var conns = {}, opened = false, dead = false;
     var url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/relay?id=" + peer.id;
