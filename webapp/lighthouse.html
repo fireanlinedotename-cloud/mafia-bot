@@ -118,6 +118,13 @@ let monsterModel;
 loadModel('monster',2.6,'y',h=>{monster.children.forEach(c=>c.visible=false);monster.add(h);monsterModel=h});
 loadModel('generator',2.4,'x',h=>{h.position.set(GEN[0],0,GEN[1]);h.rotation.y=.9;scene.add(h);genM.visible=false});
 
+let frames=0,fpsFrom=0,ratio=Math.min(devicePixelRatio,1.5);
+function autoQuality(now){if(!running){fpsFrom=now;frames=0;return}frames++;
+ if(now-fpsFrom<4000)return;const fps=frames*1000/(now-fpsFrom);frames=0;fpsFrom=now;
+ if(fps<30&&ratio>.7&&!document.hidden){ratio=Math.max(.7,ratio-.25);R.setPixelRatio(ratio);R.setSize(innerWidth,innerHeight);slowPhone()}}
+let lock=null;function keepAwake(){navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})}
+addEventListener('visibilitychange',()=>{if(!document.hidden&&running)keepAwake()});
+function slowPhone(){}
 function say(t){note=t;noteT=performance.now()+3500}
 const near=(px,pz,p,r=2.6)=>Math.hypot(px-p[0],pz-p[1])<r;
 const everyone=()=>({...others,[myId]:{x,z,yaw}});
@@ -150,7 +157,7 @@ function goal(){const n=S.f.filter(Boolean).length;
 function action(){if(isHost)hostAct({x,z,yaw});else hostConn?.send({t:'act'})}
 $('act').onclick=()=>{ac&&ac.resume();action()};
 
-function start(){running=true;$('menu').style.display='none';$('act').style.display='block'}
+function start(){keepAwake();running=true;$('menu').style.display='none';$('act').style.display='block'}
 function fail(e){$('msg').textContent='Не получилось соединиться ('+(e.type||e)+'). Попробуйте ещё раз'}
 $('host').onclick=()=>{
  initSound();
@@ -178,7 +185,7 @@ el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;mo
 el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
 
 let last=performance.now(),sent=0;
-function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
+function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.min(.05,(now-last)/1000);last=now;
  let walking=false;
  if(running){
   let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
