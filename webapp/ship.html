@@ -21,6 +21,7 @@ button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #
 #act{background:#1d4a3a}#sab{background:#6a1d1d}#alarm{background:#6a5a10}
 #bars{position:fixed;left:12px;bottom:18px;width:150px;display:none;font-size:12px;pointer-events:none;text-shadow:0 1px 3px #000}
 #bars div{height:8px;background:#0006;border-radius:4px;margin:2px 0 6px;overflow:hidden}#bars i{display:block;height:100%;width:0}
+#mh{white-space:pre-line;line-height:1.5}
 #prog{position:fixed;left:30%;right:30%;top:58%;height:8px;background:#0008;display:none}#prog i{display:block;height:100%;background:#7fe0a0}
 #meet{position:fixed;inset:0;background:#0a1116ee;display:none;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:20px;overflow:auto}
 </style></head><body>
@@ -110,9 +111,10 @@ for(const s of [-1,1])for(const bz of [14.5,19]){for(const h of [.5,1.7]){box(1.
  for(const dz of [-1.15,1.15])box(.1,2.2,.1,steel,s*5.15,1.1,bz+dz);solid(s<0?-6.9:5.1,bz-1.2,s<0?-5.1:6.9,bz+1.2)}
 
 // лампы
+const lamps=[];
 for(const [px,pz] of [[0,-20],[-4.3,-10],[4.3,-10],[-4,4],[4,4],[0,0],[0,17]]){
  cyl(.22,.14,new THREE.MeshBasicMaterial({color:0xffe2a8}),px,3.1,pz);
- const l=new THREE.PointLight(0xffc983,.75,11,1.6);l.position.set(px,2.7,pz);scene.add(l)}
+ const l=new THREE.PointLight(0xffc983,.75,11,1.6);l.position.set(px,2.7,pz);scene.add(l);lamps.push(l)}
 
 const ROOMS=[{n:'Мостик',c:[0,-20],d:[[0,-16],[0,-18]]},{n:'Радиорубка',c:[-4,-10],d:[[0,-10],[-2.6,-10]]},{n:'Камбуз',c:[3,-10],d:[[0,-10],[2.6,-10]]},
  {n:'Машинное отделение',c:[-3,4],d:[[0,4],[-2.6,4]]},{n:'Трюм',c:[3,4],d:[[0,4],[2.6,4]]},{n:'Каюты',c:[0,17],d:[[0,12],[0,14]]}];
@@ -124,12 +126,38 @@ const jets=[[-4,-18],[4,-18],[-4,-6],[4,-6],[-3,9],[3,8],[0,20],[0,7]].map(([px,
  const hole=new THREE.Mesh(new THREE.CircleGeometry(.55,9),new THREE.MeshBasicMaterial({color:0x020405}));hole.rotation.x=-Math.PI/2;hole.position.y=.02;g.add(hole);
  g.drops=[];const m=new THREE.MeshBasicMaterial({color:0xaee4ff,transparent:true,opacity:.55});
  for(let i=0;i<60;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(.016,6,5),m);d.scale.y=3;g.add(d);g.drops.push(d)}return g});
-const sea=new THREE.Mesh(new THREE.PlaneGeometry(14,46),new THREE.MeshStandardMaterial({color:0x1d6a8a,transparent:true,opacity:.6,roughness:.15,metalness:.3}));
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(14,46),new THREE.MeshStandardMaterial({color:0x1d6a8a,transparent:true,opacity:.6,roughness:.55,metalness:.1}));
 sea.rotation.x=-Math.PI/2;sea.position.set(0,0,-1);sea.visible=false;scene.add(sea);
 function sign(text,px,py,pz){const s=label(text);s.position.set(px,py,pz);scene.add(s)}
 sign('РАЦИЯ',-5.6,2.3,-10);sign('НАСОС',-3.4,2.1,4);sign('ТРЕВОГА',0,2.4,-22.6);
 cyl(.45,1,std({color:0x2f6a4a}),-3.4,.5,4);cyl(.08,1.4,steel,-3.4,1.5,4);solids.push([-3.85,3.55,-2.95,4.45]);
 add(new THREE.SphereGeometry(.22,12,8),new THREE.MeshBasicMaterial({color:0xff3525}),0,1.95,-23);
+
+// мелочи: кот, кружка на столе, плавающие ящики
+const fur=std({color:0x2a2622,roughness:1,metalness:0}),cat=new THREE.Group();scene.add(cat);
+{const bit=(geo,m,px,py,pz)=>{const o=new THREE.Mesh(geo,m);o.position.set(px,py,pz);cat.add(o);return o};
+ bit(new THREE.SphereGeometry(.17,12,10),fur,0,.24,0).scale.set(.8,.85,1.5);bit(new THREE.SphereGeometry(.12,12,10),fur,0,.4,-.25);
+ for(const e of [-.065,.065]){bit(new THREE.ConeGeometry(.045,.1,6),fur,e,.52,-.25);bit(new THREE.SphereGeometry(.02,6,5),new THREE.MeshBasicMaterial({color:0xc8e05a}),e*.7,.42,-.36)}
+ for(const e of [-.08,.08])for(const f of [-.15,.15])bit(new THREE.CylinderGeometry(.03,.03,.18,6),fur,e,.09,f);
+ cat.tail=bit(new THREE.CylinderGeometry(.02,.035,.38,6),fur,0,.45,.3);cat.tail.rotation.x=.6}
+cat.position.set(2,0,-10);let catPath=[],catWait=2,catGoal='';
+function stepCat(dt,now){cat.tail.rotation.z=Math.sin(now/380)*.35;
+ const l=S.leaks[0],key=l?'l'+l.i:'';
+ if(key&&key!==catGoal){catPath=route(cat.position.x,cat.position.z,HOLES[l.i][0]+.8,HOLES[l.i][1]+.8);catWait=0}catGoal=key;
+ if(catWait>0){catWait-=dt;return}
+ if(!catPath.length){catWait=3+Math.random()*6;if(!key){const r=ROOMS[Math.floor(Math.random()*6)].c;catPath=route(cat.position.x,cat.position.z,r[0],r[1])}return}
+ const [tx,tz]=catPath[0],dx=tx-cat.position.x,dz=tz-cat.position.z,d=Math.hypot(dx,dz),v=(key?3:1.3)*dt;
+ if(d<=v){cat.position.x=tx;cat.position.z=tz;catPath.shift()}else{cat.position.x+=dx/d*v;cat.position.z+=dz/d*v;cat.rotation.y=Math.atan2(-dx,-dz)}}
+const mug=cyl(.09,.2,std({color:0xb8452f}),5.2,1.05,-10,12);
+const floats=[[-.8,-6],[.7,5],[2.8,1],[-3,-8],[1,16]].map(([px,pz],i)=>{const o=box(.35+i%2*.15,.3,.45,wood,px,.1,pz);o.visible=false;return o});
+let shake=0,leakCount=0;
+function alive_ship(now,dt){
+ if(S.leaks.length>leakCount)shake=1;leakCount=S.leaks.length;shake=Math.max(0,shake-dt*1.4);
+ const danger=S.phase==='play'&&S.water>55;
+ lamps.forEach((l,i)=>{const bad=Math.sin(now/90+i*7)*Math.sin(now/233+i*3)>.92-S.water/250-shake;l.intensity=bad?.15:.75;l.color.setHex(danger&&Math.sin(now/300)>0?0xff5a40:0xffc983)});
+ floats.forEach((o,i)=>{o.visible=S.water>8;o.position.y=S.water/100*1.3+Math.sin(now/500+i)*.06;o.rotation.set(Math.sin(now/900+i)*.2,i+now/5000,Math.sin(now/700+i)*.2)});
+ mug.position.z=-10+Math.sin(now/1500)*.5;
+ stepCat(dt,now)}
 
 // матросы
 function label(text){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
@@ -149,7 +177,10 @@ function sailor(p){const g=new THREE.Group(),coat=std({color:COLORS[p.c%8],rough
  rod(.075,.085,.1,skin,0,1.55,0);ball(.175,skin,0,1.72,0).scale.y=1.12;ball(.035,skin,0,1.7,-.175);
  for(const e of [-.065,.065])ball(.022,dark,e,1.75,-.158);
  ball(.183,coat,0,1.8,.005).scale.set(1,.62,1);rod(.185,.185,.05,dark,0,1.8,.005);
- g.add(label(p.n));scene.add(g);return g}
+ g.add(label(p.n));g.said='';scene.add(g);return g}
+function bubble(text){const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');g.font='30px Georgia';
+ const w=Math.min(500,g.measureText(text).width+36);g.fillStyle='rgba(245,242,230,.95)';g.fillRect(256-w/2,14,w,62);g.fillStyle='#14181c';g.textAlign='center';g.textBaseline='middle';g.fillText(text,256,46,470);
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));s.scale.set(1.7,.32,1);s.position.y=2.45;return s}
 const avatars={};
 function crew(){return {...others,...bots,[myId]:{x,z,yaw,n:myName,c:0,...(others[myId]||{})}}}
 function drawCrew(now){const all={...others,...bots};delete all[myId];
@@ -157,24 +188,28 @@ function drawCrew(now){const all={...others,...bots};delete all[myId];
  for(const id in all){const p=all[id],a=avatars[id]||(avatars[id]=sailor(p));
   const moving=Math.hypot(p.x-a.position.x,p.z-a.position.z)>.02;
   if(a.seen){a.position.x+=(p.x-a.position.x)*.3;a.position.z+=(p.z-a.position.z)*.3}else{a.position.set(p.x,0,p.z);a.seen=true}
-  a.rotation.y=p.yaw;const sw=moving?Math.sin(now/110)*.6:0;a.legs[0].rotation.x=sw;a.legs[1].rotation.x=-sw;const work=p.h||p.work;a.arms[0].rotation.x=work?1.2+Math.sin(now/90)*.3:-sw*.8;a.arms[1].rotation.x=work?1.2-Math.sin(now/90)*.3:sw*.8}}
+  a.rotation.y=p.yaw;
+  if((p.s||'')!==a.said){a.said=p.s||'';if(a.bub){a.remove(a.bub);a.bub.material.map.dispose();a.bub.material.dispose();a.bub=null}if(a.said){a.bub=bubble(a.said);a.add(a.bub)}}const sw=moving?Math.sin(now/110)*.6:0;a.legs[0].rotation.x=sw;a.legs[1].rotation.x=-sw;const work=p.h||p.work;a.arms[0].rotation.x=work?1.2+Math.sin(now/90)*.3:-sw*.8;a.arms[1].rotation.x=work?1.2-Math.sin(now/90)*.3:sw*.8}}
 
 // боты ходят из отсека в отсек через коридор
 let botN=0;
 function addBot(){if(!isHost||Object.keys(bots).length+conns.length>=7)return say('Мест больше нет');
  botN++;const room=Math.floor(Math.random()*6),[bx,bz]=ROOMS[room].c;
- bots['b'+botN]={x:bx,z:bz,yaw:0,n:'Бот '+botN,c:(conns.length+botN)%8,room,path:[],wait:1}}
+ bots['b'+botN]={x:bx,z:bz,yaw:0,n:'Бот '+botN,c:(conns.length+botN)%8,room,path:[],wait:1,type:TYPES[botN%4],s:'',st:0}}
 function stepBots(dt){if(S.phase==='vote')return;
  for(const [id,b] of Object.entries(bots)){
+  if(b.st>0&&(b.st-=dt)<=0)b.s='';
   if(b.wait>0){b.wait-=dt;
    if(b.goal?.kind==='fix'&&!S.leaks.some(l=>l.i===b.goal.leak))b.wait=0;
+   if(!b.work){const m=Object.values(crew()).find(p=>p.n!==b.n&&Math.hypot(p.x-b.x,p.z-b.z)<2.8);if(m)b.yaw=Math.atan2(b.x-m.x,b.z-m.z)}
    if(b.wait<=0){b.work=false;b.goal=null}continue}
   if(!b.goal){b.goal=pick(id,b);b.path=route(b.x,b.z,b.goal.to[0],b.goal.to[1])}
   if(b.path.length){const [tx,tz]=b.path[0],dx=tx-b.x,dz=tz-b.z,d=Math.hypot(dx,dz),sp=2.4*dt;
-   if(d<=sp){b.x=tx;b.z=tz;b.path.shift()}else{b.x+=dx/d*sp;b.z+=dz/d*sp;b.yaw=Math.atan2(-dx,-dz)}continue}
+   const fast=b.type==='соня'?.8:b.type==='трус'&&S.water>40?1.3:1;
+   if(d<=sp*fast){b.x=tx;b.z=tz;b.path.shift()}else{b.x+=dx/d*sp*fast;b.z+=dz/d*sp*fast;b.yaw=Math.atan2(-dx,-dz)}continue}
   const k=b.goal.kind;if(k==='pierce')pierce(id);if(k==='alarm')alarm(id);
-  b.work=k==='fix'||k==='radio'||k==='pump';b.wait=b.work?(k==='radio'?8:6):1+Math.random()*3}}
-const slim=o=>Object.fromEntries(Object.entries(o).map(([k,p])=>[k,{x:p.x,z:p.z,yaw:p.yaw,n:p.n,c:p.c,h:p.h||p.work}]));
+  b.work=k==='fix'||k==='radio'||k==='pump';if(b.work)speak(id,'fix','',.3);b.wait=b.work?(k==='radio'?8:6):1+Math.random()*3}}
+const slim=o=>Object.fromEntries(Object.entries(o).map(([k,p])=>[k,{x:p.x,z:p.z,yaw:p.yaw,n:p.n,c:p.c,h:p.h||p.work,s:p.s}]));
 
 // ---------- правила: всё считает создатель игры ----------
 const K={sos:.65,water:.75,cool:14,fix:.65};
@@ -193,16 +228,21 @@ function begin(){if(!isHost)return;
  [[0,17],[-1,18],[1,18],[0,19],[-1,16],[1,16],[0,15],[0,14]].forEach(([px,pz],i)=>{const id=ids[i];if(!id)return;
   if(bots[id]){Object.assign(bots[id],{x:px,z:pz,path:[],wait:2,goal:null})}else if(id===myId){x=px;z=pz}else sendTo(id,{t:'tp',x:px,z:pz})});
  say(isTraitor?'Ты ПРЕДАТЕЛЬ. Топи корабль и не попадись':'Ты в экипаже. Чини пробоины и шли SOS');
- S.leaks.push({i:2,hp:1})}
+ S.leaks.push({i:2,hp:1});speakAll('start',.7)}
 function pierce(id){const p=crew()[id];
  if(S.phase!=='play'||id!==traitor||S.dead.includes(id)||grace>0||(cool[id]||0)>0)return;
  const i=HOLES.findIndex((h,k)=>near(p,h,2.6)&&!S.leaks.some(l=>l.i===k));if(i<0)return;
  S.leaks.push({i,hp:1});cool[id]=K.cool;
+ const hearers=Object.keys(bots).filter(k=>k!==id&&!S.dead.includes(k));if(hearers.length)setTimeout(()=>speak(hearers[Math.floor(Math.random()*hearers.length)],'leak'),900);
  // кто стоял рядом, тот видел
  for(const [bid,b] of Object.entries(bots))if(bid!==id&&!S.dead.includes(bid)&&Math.hypot(b.x-p.x,b.z-p.z)<6&&roomAt(b.x,b.z)===roomAt(p.x,p.z))seen[bid]=id}
 function alarm(id){const p=crew()[id];
  if(S.phase!=='play'||S.dead.includes(id)||S.called.includes(id)||!near(p,WHEEL,2.4))return;
- S.called.push(id);S.phase='vote';S.t=30;votes={};S.msg=crew()[id].n+' бьёт тревогу!'}
+ S.called.push(id);S.phase='vote';S.t=30;votes={};S.msg=crew()[id].n+' бьёт тревогу!';S.chat=[];
+ // боты спорят по очереди
+ alive().filter(k=>bots[k]).forEach((k,i)=>setTimeout(()=>{if(S.phase!=='vote')return;const live=alive().filter(o=>o!==k),who=seen[k]&&live.includes(seen[k])?seen[k]:live[Math.floor(Math.random()*live.length)];
+  speak(k,k===id?'alarm':'accuse',crew()[who]?.n);
+  if(bots[who]&&Math.random()<.5)setTimeout(()=>S.phase==='vote'&&speak(who,'defend'),1500)},800+i*2200))}
 function vote(id,who){if(S.phase==='vote'&&!S.dead.includes(id))votes[id]=who}
 function finish(win,msg){S.phase='end';S.win=win;S.msg=msg+' Предателем был: '+(crew()[traitor]?.n||'ушедший игрок')}
 function tally(){const c={};for(const v of Object.values(votes))if(v)c[v]=(c[v]||0)+1;
@@ -211,7 +251,7 @@ function tally(){const c={};for(const v of Object.values(votes))if(v)c[v]=(c[v]|
  if(!top.length||(top[1]&&top[1][1]===top[0][1])){S.msg='Голоса разделились, за борт никто не пошёл';return}
  const id=top[0][0];S.dead.push(id);
  if(id===traitor)finish('crew','Предателя выбросили за борт!');
- else S.msg=(all[id]?.n||'Матрос')+' за бортом. Это был не предатель…'}
+ else{S.msg=(all[id]?.n||'Матрос')+' за бортом. Это был не предатель…';speakAll('wrong',.6)}}
 function hostRules(dt){
  if(S.phase==='vote'){S.t-=dt;const live=alive();
   for(const id of live)if(bots[id]&&!(id in votes)&&S.t<30-2-Math.random()*400*dt){
@@ -226,10 +266,26 @@ function hostRules(dt){
   const l=S.leaks.find(l=>near(p,HOLES[l.i]));
   if(l)l.hp-=dt/3.5;else if(near(p,RADIO))S.sos+=dt*K.sos;else if(near(p,PUMP))S.water=Math.max(0,S.water-dt*2.2)}
  S.leaks=S.leaks.filter(l=>l.hp>0);
- S.water+=S.leaks.length*dt*K.water;
+ const wet=S.water;S.water+=S.leaks.length*dt*K.water;if(wet<50&&S.water>=50)speakAll('flood',.8);
  if(S.sos>=100)return finish('crew','SOS принят, помощь идёт!');
  if(S.water>=100)return finish('traitor','Корабль пошёл ко дну.');
  const live=alive();if(live.length<=2&&live.includes(traitor))finish('traitor','Экипажа почти не осталось.')}
+
+// ---------- характеры и реплики (сюда потом лягут настоящие фразы компании) ----------
+const TYPES=['трус','сыщик','соня','болтун'];
+const LINES={
+ start:{'трус':['Я плавать не умею…','Давайте держаться вместе'],'сыщик':['Я за всеми слежу','Запоминаю, кто где'],'соня':['Уже смена? Я только лёг','Разбудите, когда утонем'],'болтун':['Ну что, морские волки!','Анекдот рассказать?']},
+ leak:{'трус':['Мама, течёт!','Это не я, это само!'],'сыщик':['Свежая дыра. Кто тут был?','Само так не бывает'],'соня':['Опять мокрые носки','Кто-нибудь, заткните'],'болтун':['О, фонтан! Красота','Бесплатный душ!']},
+ fix:{'трус':['Только бы держалось','Не смотрите под руку'],'сыщик':['Чиню и смотрю по сторонам'],'соня':['Ладно, ладно, чиню','Потом спать'],'болтун':['Изолента спасёт мир','Как новенькая!']},
+ flood:{'трус':['Мы все утонем!','Где моя жилетка?!'],'сыщик':['Кому это выгодно?'],'соня':['Вода холодная, я проснулся'],'болтун':['Кто заказывал бассейн?']},
+ alarm:{'трус':['Я видел! Мне страшно!'],'сыщик':['Все на мостик. Есть вопросы'],'соня':['Ну что опять'],'болтун':['Собрание! Чай будет?']},
+ accuse:{'трус':['Это {имя}… наверное','{имя} на меня странно смотрит'],'сыщик':['Я видел тебя у дыры, {имя}','{имя}, где ты был?'],'соня':['Пусть будет {имя}, и спать','{имя} меня разбудил. Подозрительно'],'болтун':['{имя}, признавайся по-хорошему','Ставлю на {имя}!']},
+ defend:{'трус':['Только не меня!'],'сыщик':['Ложный след. Думайте'],'соня':['Да я вообще спал'],'болтун':['Я? Да я душа корабля!']},
+ wrong:{'трус':['Ой… а он был свой'],'сыщик':['Ошиблись. Настоящий ещё тут'],'соня':['Неловко вышло'],'болтун':['Ну, бывает. Помянем']}};
+function speak(id,kind,name,chance=1){const b=bots[id];if(!b||Math.random()>chance||(S.phase!=='vote'&&S.dead.includes(id)))return;
+ const set=LINES[kind][b.type];b.s=set[Math.floor(Math.random()*set.length)].replace('{имя}',name||'');b.st=4;
+ if(S.phase==='vote')S.chat=[...(S.chat||[]),b.n+': '+b.s].slice(-4)}
+const speakAll=(kind,chance)=>Object.keys(bots).forEach(id=>speak(id,kind,'',chance));
 
 // ---------- боты: поиск пути по клеткам и выбор занятия ----------
 const G=.5,GW=29,GH=93,gx=v=>Math.round((v+7)/G),gz=v=>Math.round((v+24)/G);
@@ -248,6 +304,8 @@ function pick(id,b){const rand=()=>ROOMS[Math.floor(Math.random()*6)].c;
  if(id===traitor){const h=HOLES[Math.floor(Math.random()*HOLES.length)];return Math.random()<.6?{to:h,kind:'pierce'}:{to:rand(),kind:'walk'}}
  if(seen[id]&&!S.dead.includes(seen[id])&&!S.called.includes(id))return{to:[0,-21],kind:'alarm'};
  if(S.leaks.length&&Math.random()<K.fix){const l=S.leaks.slice().sort((a,c)=>Math.hypot(b.x-HOLES[a.i][0],b.z-HOLES[a.i][1])-Math.hypot(b.x-HOLES[c.i][0],b.z-HOLES[c.i][1]))[0];return{to:HOLES[l.i],kind:'fix',leak:l.i}}
+ const mates=alive().filter(k=>k!==id),m=crew()[mates[Math.floor(Math.random()*mates.length)]];
+ if(m&&(b.type==='трус'&&Math.random()<.4||b.type==='сыщик'&&Math.random()<.3))return{to:[m.x,m.z],kind:'walk'};
  const r=Math.random();return r<.3?{to:RADIO,kind:'radio'}:r<.45&&S.water>25?{to:PUMP,kind:'pump'}:{to:rand(),kind:'walk'}}
 // звук моря и шагов
 const AC=window.AudioContext||window.webkitAudioContext;let ac,gains={};
@@ -274,7 +332,7 @@ function meeting(){const key=S.phase+S.n+S.called.length+(myVote===null?'':myVot
   for(const id of opts){const b=document.createElement('button');b.textContent=id?all[id].n:'Пропустить';
    b.disabled=dead||myVote!==null;if(myVote===id)b.style.background='#7a4a10';
    b.onclick=()=>{myVote=id;if(isHost)vote(myId,id||null);else hostConn?.send({t:'vote',who:id||null})};m.append(b)}}
- $('mh').textContent=S.msg+' Кто предатель? '+Math.max(0,Math.ceil(S.t))+' с'}
+ $('mh').textContent=S.msg+' Кто предатель? '+Math.max(0,Math.ceil(S.t))+' с'+(S.chat||[]).map(c=>'\n'+c).join('')}
 let toldMsg='';
 function drawMap(now){const g=$('map').getContext('2d'),X=v=>(v+7)*10,Y=v=>(v+24)*10;
  g.clearRect(0,0,140,460);g.fillStyle='#08141bcc';g.fillRect(0,0,140,460);
@@ -350,7 +408,8 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
   if(gains.leak)gains.leak.gain.setTargetAtTime(dl<12?1.4*(1-dl/12):0,ac.currentTime,.1);
   if(gains.generator)gains.generator.gain.setTargetAtTime(holding&&Math.hypot(PUMP[0]-x,PUMP[1]-z)<1.8?.7:0,ac.currentTime,.1)}
  // корабль качает
- cam.position.set(x,1.65+(walking?Math.sin(now/130)*.035:0),z);cam.rotation.set(pitch+Math.sin(now/2100)*.008,yaw,Math.sin(now/1500)*.022);
+ cam.position.set(x,1.65+(walking?Math.sin(now/130)*.035:0),z);alive_ship(now,dt);
+ cam.rotation.set(pitch+Math.sin(now/2100)*.008+(Math.random()-.5)*shake*.03,yaw,Math.sin(now/1500)*.022+(Math.random()-.5)*shake*.04);
  drawCrew(now);
  for(const id in avatars)avatars[id].visible=!S.dead.includes(id);
  jets.forEach((g,i)=>{g.visible=S.leaks.some(l=>l.i===i);if(g.visible)g.drops.forEach((d,k)=>{const t=(now/700+k/60)%1,a=k*2.4;d.position.set(Math.cos(a)*t*.7,4*t*(1-t)*1.6+.05,Math.sin(a)*t*.7)})});
