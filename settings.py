@@ -5,6 +5,11 @@ import json
 import sqlite3
 import threading
 
+import relay
+
+# /relay для связи в 3D-играх подключается вместе с /app/ (см. relay.py)
+relay.install()
+
 
 class ChatSettings:
     def __init__(self, path: str, defaults: dict) -> None:
