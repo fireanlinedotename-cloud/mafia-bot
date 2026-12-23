@@ -77,7 +77,9 @@ def install() -> None:
 
     def add_static(router, prefix, path, **kwargs):
         if prefix.rstrip("/") == "/app":
-            router.add_get("/relay", relay)
+            # если main.py уже добавил /relay сам, второй раз не добавляем
+            if not any(r.resource and r.resource.canonical == "/relay" for r in router.routes()):
+                router.add_get("/relay", relay)
         return original(router, prefix, path, **kwargs)
 
     add_static.with_relay = True
