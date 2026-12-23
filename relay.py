@@ -67,3 +67,18 @@ async def relay(request: web.Request) -> web.WebSocketResponse:
             links.get(other, set()).discard(me)
             await _send(other, {"k": "close", "from": me})
     return ws
+
+
+def install() -> None:
+    """Добавляет /relay там же, где бот подключает файлы Mini App (/app/)."""
+    original = web.UrlDispatcher.add_static
+    if getattr(original, "with_relay", False):
+        return
+
+    def add_static(router, prefix, path, **kwargs):
+        if prefix.rstrip("/") == "/app":
+            router.add_get("/relay", relay)
+        return original(router, prefix, path, **kwargs)
+
+    add_static.with_relay = True
+    web.UrlDispatcher.add_static = add_static
