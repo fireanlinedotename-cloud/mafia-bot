@@ -12,8 +12,17 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0a1116;color:#e6eef0;
 canvas{display:block}
 #menu{position:fixed;inset:0;display:flex;flex-direction:column;background:#0a1116;text-align:center;overflow:auto;z-index:2}
 #title{margin:auto;padding:24px;display:flex;flex-direction:column;gap:6px;align-items:center}#title h1{font-size:46px;transform:rotate(-3deg)}.sub{opacity:.7;font-style:italic}
-#play{margin-top:34px;border-radius:50%;width:150px;height:150px;font-size:26px;background:#8c2f22;border:6px double #f3d68a;animation:bob 2.4s ease-in-out infinite}
-@keyframes bob{50%{transform:translateY(-7px) rotate(3deg)}}
+#deck{position:relative;width:min(340px,92vw);height:300px;margin-top:12px}
+#play{position:absolute;left:0;top:0;width:128px;height:128px;padding:0;border-radius:50%;border:0;touch-action:none;
+ background:radial-gradient(circle,#0a1116 0 34%,transparent 35%),conic-gradient(from 22deg,#e4572e 0 45deg,#f1ead8 0 90deg,#e4572e 0 135deg,#f1ead8 0 180deg,#e4572e 0 225deg,#f1ead8 0 270deg,#e4572e 0 315deg,#f1ead8 0);
+ box-shadow:0 10px 18px #000a,inset 0 0 0 3px #0004;z-index:1}
+#play span{position:relative;font-size:19px;color:#ffe7a3;text-shadow:0 1px 3px #000}
+#say{position:absolute;left:0;right:0;top:0;font-style:italic;color:#ffd9a0;min-height:1.4em}
+#shprot{position:absolute;bottom:26px;left:-130px;width:110px;transition:left .55s cubic-bezier(.3,1.5,.5,1),bottom .55s;z-index:2;pointer-events:none}
+.wave{position:absolute;left:-20px;right:-20px;bottom:0;height:34px;pointer-events:none;background:radial-gradient(circle at 20px -6px,transparent 22px,#1d5f7acc 23px) 0 0/40px 34px;animation:roll 3s linear infinite}
+.wave.two{bottom:-8px;opacity:.55;animation-duration:5s;animation-direction:reverse;z-index:3}
+@keyframes roll{to{background-position:40px 0}}
+#splash{position:fixed;left:0;right:0;bottom:0;height:0;background:linear-gradient(#3a93b5,#0d2f42);z-index:4;pointer-events:none;transition:height .45s ease-in}
 #board{display:none;min-height:100%;box-sizing:border-box;padding:max(18px,env(safe-area-inset-top)) 16px 30px;flex-direction:column;align-items:center;gap:18px;
  background:repeating-linear-gradient(90deg,#4a3120 0 58px,#3b2617 58px 61px)}
 .note{position:relative;width:min(300px,100%);box-sizing:border-box;padding:18px 16px 14px;color:#2a2118;background:#ece3cc;box-shadow:0 7px 14px #0009;display:flex;flex-direction:column;gap:8px;align-items:center}
@@ -40,7 +49,13 @@ button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #
 #meet{position:fixed;inset:0;background:#0a1116ee;display:none;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:20px;overflow:auto}
 </style></head><body>
 <div id="menu">
-<div id="title"><div class="sub">старый паром</div><h1>«Тётя Зина»</h1><div class="sub">и кто-то на нём крыса</div><button id="play">Играть</button></div>
+<div id="title"><div class="sub">старый паром</div><h1>«Тётя Зина»</h1><div class="sub">и кто-то на нём крыса</div><div id="deck">
+  <div id="say">Поймай круг!</div>
+  <button id="play"><span>Играть</span></button>
+  <svg id="shprot" viewBox="0 0 120 80" aria-hidden="true"><path fill="#15120f" stroke="#c9a96a" stroke-width="2" d="M18 62Q2 58 6 34Q8 22 16 20Q10 34 17 44Q22 36 40 34Q62 30 76 40L78 18L89 28Q95 26 101 28L112 18L112 40Q118 58 98 64L100 76H90L86 64H48L44 76H34L36 62Z"/><circle cx="88" cy="42" r="3.5" fill="#c8e05a"/><circle cx="103" cy="42" r="3.5" fill="#c8e05a"/></svg>
+  <div class="wave"></div><div class="wave two"></div>
+ </div></div>
+<div id="splash"></div>
 <div id="board">
  <div class="note news"><b>ПОРТОВЫЙ СПЛЕТНИК</b><p>Паром «Тётя Зина», 1974 года рождения, вышел в ночной рейс. Капитан Палыч сошёл «на минутку за семечками» и не вернулся. Зато вчера паром <i>очень удачно</i> застраховали.</p><p>Говорят, кому-то из команды уже заплатили, чтобы Зина не доплыла.</p></div>
  <div class="note yellow"><b>Собираю команду!</b><span>ты будешь за главного</span><button id="host">Поднять трап</button></div>
@@ -348,7 +363,28 @@ function slowPhone(){if(ratio<=1)lamps.forEach((l,i)=>{if(i%2)l.visible=false})}
 function say(t){note=t;noteT=performance.now()+3500}
 function start(){keepAwake();running=true;$('menu').style.display='none'}
 $('go').onclick=begin;
-$('play').onclick=()=>{initSound();$('title').style.display='none';$('board').style.display='flex'};
+// заставка: круг катается по качающейся палубе и трижды удирает, потом его прижимает кот
+{const b=$('play'),deck=$('deck'),W=()=>deck.clientWidth-128,H=140;
+ const DODGE=['Эй, не лапай!','Мимо, салага!','Почти… Шпрот, помоги!'];
+ let px=100,py=80,vx=0,vy=0,n=0,caught=false,angle=0,t0=performance.now();
+ function tick(now){if($('menu').style.display==='none'||$('title').style.display==='none')return;requestAnimationFrame(tick);
+  const dt=Math.min(.04,(now-t0)/1000);t0=now;
+  if(!caught){vx+=Math.sin(now/900)*260*dt;vy+=Math.cos(now/1300)*90*dt;vx*=.985;vy*=.97;px+=vx*dt;py+=vy*dt;
+   if(px<0){px=0;vx=Math.abs(vx)*.8}if(px>W()){px=W();vx=-Math.abs(vx)*.8}if(py<30){py=30;vy=Math.abs(vy)}if(py>H){py=H;vy=-Math.abs(vy)*.6}
+   angle+=vx*dt*.9}
+  b.style.transform='translate('+px+'px,'+py+'px) rotate('+angle+'deg)';b.firstChild.style.display='inline-block';b.firstChild.style.transform='rotate('+(-angle)+'deg)'}
+ requestAnimationFrame(tick);
+ function buzz(k){tg&&tg.HapticFeedback&&tg.HapticFeedback.impactOccurred(k)}
+ function catchIt(){caught=true;$('say').textContent='Шпрот поймал! Жми!';const c=$('shprot');c.style.left=Math.max(0,Math.min(W()+30,px+40))+'px';c.style.bottom=Math.max(20,300-py-150)+'px';buzz('medium')}
+ function go(){initSound();buzz('heavy');$('splash').style.height='100%';
+  setTimeout(()=>{$('title').style.display='none';$('board').style.display='flex';$('splash').style.height='0'},480)}
+ b.onpointerdown=e=>{e.preventDefault();initSound();if(caught)return go();
+  const r=deck.getBoundingClientRect();vx=(px+64<e.clientX-r.left?-1:1)*(px<20?-1:px>W()-20?-1:1)*(420+Math.random()*180);vy=(Math.random()-.5)*500;
+  $('say').textContent=DODGE[n++];buzz('light');if(n>=DODGE.length)setTimeout(catchIt,700)};
+ // клавиатура: без беготни
+ b.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')go()};
+ // кому лень ловить, через 9 секунд кот сделает всё сам
+ setTimeout(()=>{if(!caught&&$('title').style.display!=='none')catchIt()},9000)}
 $('lok').onclick=()=>$('letter').style.display='none';
 // записка в начале каждой смены: своя для экипажа и для крысы
 let letterFor=0,roleKnown=false;
