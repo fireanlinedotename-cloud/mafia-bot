@@ -10,7 +10,21 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0a1116;color:#e6eef0;font:16px Georgia,serif;touch-action:none;user-select:none}
 canvas{display:block}
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;justify-content:center;align-items:center;background:#0a1116;padding:24px;text-align:center}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;background:#0a1116;text-align:center;overflow:auto;z-index:2}
+#title{margin:auto;padding:24px;display:flex;flex-direction:column;gap:6px;align-items:center}#title h1{font-size:46px;transform:rotate(-3deg)}.sub{opacity:.7;font-style:italic}
+#play{margin-top:34px;border-radius:50%;width:150px;height:150px;font-size:26px;background:#8c2f22;border:6px double #f3d68a;animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-7px) rotate(3deg)}}
+#board{display:none;min-height:100%;box-sizing:border-box;padding:max(18px,env(safe-area-inset-top)) 16px 30px;flex-direction:column;align-items:center;gap:18px;
+ background:repeating-linear-gradient(90deg,#4a3120 0 58px,#3b2617 58px 61px)}
+.note{position:relative;width:min(300px,100%);box-sizing:border-box;padding:18px 16px 14px;color:#2a2118;background:#ece3cc;box-shadow:0 7px 14px #0009;display:flex;flex-direction:column;gap:8px;align-items:center}
+.note:before{content:"";position:absolute;top:-7px;left:50%;width:15px;height:15px;margin-left:-7px;border-radius:50%;background:#b8372b;box-shadow:0 3px 3px #0008}
+.note p{margin:0;font-size:14px;line-height:1.45;text-align:left}.note button,.note input{background:#2a2118;color:#f4ecd8;border:0;width:210px}
+.news{transform:rotate(-1.6deg);background:#d9d5c8}.news b{border-bottom:3px double #2a2118;letter-spacing:2px}
+.yellow{transform:rotate(2.4deg);background:#f2d86b}.ticket{transform:rotate(-2.8deg);background:#e9b9a0;border-left:8px dashed #3b2617}
+.ticket input{letter-spacing:8px;text-transform:uppercase}details.note{display:block;transform:rotate(1.3deg)}details p{margin-top:10px!important}
+.paw{color:#f3d68a;opacity:.7;font-style:italic;transform:rotate(-4deg)}
+#msg{color:#ffd9a0;min-height:1em;text-shadow:0 1px 3px #000}
+#letter{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000a;padding:20px;z-index:3;text-align:center}
 h1{font-weight:400;font-size:30px;margin:0;color:#f3d68a}
 button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #6d7f86;background:#132028;color:inherit;width:230px;box-sizing:border-box;text-align:center}
 #hud{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}
@@ -25,15 +39,21 @@ button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #
 #prog{position:fixed;left:30%;right:30%;top:58%;height:8px;background:#0008;display:none}#prog i{display:block;height:100%;background:#7fe0a0}
 #meet{position:fixed;inset:0;background:#0a1116ee;display:none;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:20px;overflow:auto}
 </style></head><body>
-<div id="menu"><h1>Предатель на корабле</h1><div>Корабль тонет. Экипаж: заделайте пробоины<br>и отправьте SOS из радиорубки.<br>Один из вас предатель.</div>
-<button id="host">Создать игру</button>
-<input id="code" maxlength="4" placeholder="Код друга" autocomplete="off">
-<button id="join">Войти по коду</button><div id="msg"></div>
-<details style="max-width:300px;font-size:14px;text-align:left;opacity:.85"><summary style="text-align:center">Как играть</summary>
-<p>Левой половиной экрана ходишь, правой смотришь.</p>
-<p><b>Экипаж:</b> у пробоины держи «Заделать». В радиорубке шли SOS: 100% и вы спасены. Насос откачивает воду.</p>
-<p><b>Предатель:</b> встань у метки в полу и жми «Пробить». Не попадайся на глаза.</p>
-<p><b>Тревога:</b> у штурвала на мостике, раз за игру. Все голосуют, кого выбросить за борт.</p></details></div>
+<div id="menu">
+<div id="title"><div class="sub">старый паром</div><h1>«Тётя Зина»</h1><div class="sub">и кто-то на нём крыса</div><button id="play">Играть</button></div>
+<div id="board">
+ <div class="note news"><b>ПОРТОВЫЙ СПЛЕТНИК</b><p>Паром «Тётя Зина», 1974 года рождения, вышел в ночной рейс. Капитан Палыч сошёл «на минутку за семечками» и не вернулся. Зато вчера паром <i>очень удачно</i> застраховали.</p><p>Говорят, кому-то из команды уже заплатили, чтобы Зина не доплыла.</p></div>
+ <div class="note yellow"><b>Собираю команду!</b><span>ты будешь за главного</span><button id="host">Поднять трап</button></div>
+ <div class="note ticket"><b>БИЛЕТ на борт</b><input id="code" maxlength="4" placeholder="КОД" autocomplete="off"><button id="join">Пустите, я свой</button></div>
+ <div id="msg"></div>
+ <details class="note torn"><summary>Шпаргалка салаги (ткни)</summary>
+  <p>Слева пальцем ходишь, справа крутишь головой.</p>
+  <p><b>Нормальный матрос:</b> у дыры держи «Заделать». В радиорубке ори SOS до 100%. Воды набралось, бегом к насосу.</p>
+  <p><b>Крыса:</b> встань у метки на полу и жми «Пробить». Только без свидетелей.</p>
+  <p><b>Поймал за руку?</b> Беги к штурвалу, бей тревогу (один раз за смену).</p></details>
+ <div class="paw">Шпрот одобряет 🐾</div>
+</div></div>
+<div id="letter"><div class="note torn"><p id="ltext"></p><button id="lok">Понял, не дурак</button></div></div>
 <div id="hud"></div><button id="bot">+ Бот</button><button id="go">Начать смену</button>
 <div id="bars">Вода<div><i id="wat" style="background:#3a9be0"></i></div>SOS<div><i id="sos" style="background:#7fe0a0"></i></div></div>
 <div id="prog"><i></i></div>
@@ -255,7 +275,7 @@ function tally(){const c={};for(const v of Object.values(votes))if(v)c[v]=(c[v]|
  S.phase='play';grace=8;
  if(!top.length||(top[1]&&top[1][1]===top[0][1])){S.msg='Голоса разделились, за борт никто не пошёл';return}
  const id=top[0][0];S.dead.push(id);
- if(id===traitor)finish('crew','Предателя выбросили за борт!');
+ if(id===traitor)finish('crew','Крысу выбросили за борт. Плыви, родной!');
  else{S.msg=(all[id]?.n||'Матрос')+' за бортом. Это был не предатель…';speakAll('wrong',.6)}}
 function hostRules(dt){
  if(S.phase==='vote'){S.t-=dt;const live=alive();
@@ -272,8 +292,8 @@ function hostRules(dt){
   if(l)l.hp-=dt/3.5;else if(near(p,RADIO))S.sos+=dt*K.sos;else if(near(p,PUMP))S.water=Math.max(0,S.water-dt*2.2)}
  S.leaks=S.leaks.filter(l=>l.hp>0);
  const wet=S.water;S.water+=S.leaks.length*dt*K.water;if(wet<50&&S.water>=50)speakAll('flood',.8);
- if(S.sos>=100)return finish('crew','SOS принят, помощь идёт!');
- if(S.water>=100)return finish('traitor','Корабль пошёл ко дну.');
+ if(S.sos>=100)return finish('crew','Спасатели услышали! Зина еле живая, но плывёт.');
+ if(S.water>=100)return finish('traitor','Зина булькнула. Кто-то купит себе дачу.');
  const live=alive();if(live.length<=2&&live.includes(traitor))finish('traitor','Экипажа почти не осталось.')}
 
 // ---------- характеры и реплики (сюда потом лягут настоящие фразы компании) ----------
@@ -328,6 +348,14 @@ function slowPhone(){if(ratio<=1)lamps.forEach((l,i)=>{if(i%2)l.visible=false})}
 function say(t){note=t;noteT=performance.now()+3500}
 function start(){keepAwake();running=true;$('menu').style.display='none'}
 $('go').onclick=begin;
+$('play').onclick=()=>{initSound();$('title').style.display='none';$('board').style.display='flex'};
+$('lok').onclick=()=>$('letter').style.display='none';
+// записка в начале каждой смены: своя для экипажа и для крысы
+let letterFor=0,roleKnown=false;
+function letter(){if(S.phase!=='play'){if(S.phase!=='lobby')$('letter').style.display='none';return}
+ if(letterFor===S.n)return;letterFor=S.n;
+ $('ltext').innerHTML=isTraitor?'<b>Тебе подсунули конверт.</b><br><br>«Половина сейчас, половина на берегу. Зина должна лечь на дно. Улыбайся, чини для вида и не пались».<br><br><i>P.S. Кота не трогай.</i>':'<b>Записка от капитана Палыча.</b><br><br>«Ребята, я за семечками. Зину не топить, кота кормить, SOS слать из радиорубки. Если кто сверлит дырки, того за борт».<br><br><i>P.S. Семечки не ждите.</i>';
+ $('letter').style.display='flex'}
 addEventListener('contextmenu',e=>e.preventDefault());
 const hold=v=>e=>{e.preventDefault();holding=v};
 $('act').onpointerdown=hold(true);$('act').onpointerup=$('act').onpointercancel=$('act').onpointerleave=hold(false);
@@ -373,6 +401,7 @@ function ui(){const play=S.phase==='play',dead=S.dead.includes(myId),all=crew();
  if(holding)$('prog').firstChild.style.width=(leak?(1-leak.hp)*100:Math.min(100,S.sos))+'%';
  if(S.msg&&S.msg!==toldMsg&&S.phase!=='vote'){toldMsg=S.msg;say(S.msg);noteT+=3000}
  show('map',S.phase!=='lobby');if(S.phase!=='lobby')drawMap(performance.now());feel();
+ letter();
  meeting()}
 function fail(e){$('msg').textContent='Не получилось соединиться ('+(e.type||e)+'). Попробуйте ещё раз'}
 $('bot').onclick=addBot;
