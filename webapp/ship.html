@@ -28,7 +28,12 @@ button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #
 <div id="menu"><h1>Предатель на корабле</h1><div>Корабль тонет. Экипаж: заделайте пробоины<br>и отправьте SOS из радиорубки.<br>Один из вас предатель.</div>
 <button id="host">Создать игру</button>
 <input id="code" maxlength="4" placeholder="Код друга" autocomplete="off">
-<button id="join">Войти по коду</button><div id="msg"></div></div>
+<button id="join">Войти по коду</button><div id="msg"></div>
+<details style="max-width:300px;font-size:14px;text-align:left;opacity:.85"><summary style="text-align:center">Как играть</summary>
+<p>Левой половиной экрана ходишь, правой смотришь.</p>
+<p><b>Экипаж:</b> у пробоины держи «Заделать». В радиорубке шли SOS: 100% и вы спасены. Насос откачивает воду.</p>
+<p><b>Предатель:</b> встань у метки в полу и жми «Пробить». Не попадайся на глаза.</p>
+<p><b>Тревога:</b> у штурвала на мостике, раз за игру. Все голосуют, кого выбросить за борт.</p></details></div>
 <div id="hud"></div><button id="bot">+ Бот</button><button id="go">Начать смену</button>
 <div id="bars">Вода<div><i id="wat" style="background:#3a9be0"></i></div>SOS<div><i id="sos" style="background:#7fe0a0"></i></div></div>
 <div id="prog"><i></i></div>
@@ -40,7 +45,7 @@ const tg=window.Telegram&&Telegram.WebApp;
 if(tg){tg.ready();tg.expand();tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}
 const myName=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.first_name||'Матрос').slice(0,12);
 const COLORS=[0xd9502b,0x2b7fd9,0x35a853,0xe0b020,0x9b4fc9,0x20b5b0,0xd9609a,0xdddddd];
-let isHost=false,peer,conns=[],hostConn,myId='h',code='',running=false,note='',noteT=0;
+let refused='',isHost=false,peer,conns=[],hostConn,myId='h',code='',running=false,note='',noteT=0;
 let others={},bots={},x=0,z=17,yaw=0,pitch=0;
 
 const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x0a1116,14,46);
@@ -313,8 +318,15 @@ function initSound(){if(!AC)return;if(ac)return ac.resume();ac=new AC();ac.resum
  ['waves','steps','generator'].forEach(n=>fetch('/app/'+n+'.mp3').then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
   .then(b=>ac.decodeAudioData(b,buf=>{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;s.loop=true;g.gain.value=n==='waves'?.3:0;if(n==='waves'){const l=ac.createBufferSource(),lg=ac.createGain(),f=ac.createBiquadFilter();l.buffer=buf;l.loop=true;l.playbackRate.value=2.4;f.type='highpass';f.frequency.value=900;lg.gain.value=0;l.connect(f);f.connect(lg);lg.connect(ac.destination);l.start();gains.leak=lg}s.connect(g);g.connect(ac.destination);s.start();gains[n]=g},()=>{})).catch(()=>{}))}
 
+let frames=0,fpsFrom=0,ratio=Math.min(devicePixelRatio,1.5);
+function autoQuality(now){if(!running){fpsFrom=now;frames=0;return}frames++;
+ if(now-fpsFrom<4000)return;const fps=frames*1000/(now-fpsFrom);frames=0;fpsFrom=now;
+ if(fps<30&&ratio>.7&&!document.hidden){ratio=Math.max(.7,ratio-.25);R.setPixelRatio(ratio);R.setSize(innerWidth,innerHeight);slowPhone()}}
+let lock=null;function keepAwake(){navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})}
+addEventListener('visibilitychange',()=>{if(!document.hidden&&running)keepAwake()});
+function slowPhone(){if(ratio<=1)lamps.forEach((l,i)=>{if(i%2)l.visible=false})}
 function say(t){note=t;noteT=performance.now()+3500}
-function start(){running=true;$('menu').style.display='none'}
+function start(){keepAwake();running=true;$('menu').style.display='none'}
 $('go').onclick=begin;
 const hold=v=>e=>{e.preventDefault();holding=v};
 $('act').onpointerdown=hold(true);$('act').onpointerup=$('act').onpointercancel=$('act').onpointerleave=hold(false);
@@ -368,16 +380,17 @@ $('host').onclick=()=>{initSound();
  peer=new Peer('shp1-'+code);peer.on('error',fail);
  peer.on('open',()=>{isHost=true;start();say('Код для друзей: '+code)});
  peer.on('connection',c=>{
-  c.on('open',()=>{if(S.phase!=='lobby'&&S.phase!=='end'||conns.length+Object.keys(bots).length>=7)return c.close();conns.push(c)});
+  c.on('open',()=>{const why=S.phase!=='lobby'&&S.phase!=='end'?'Смена уже идёт. Зайдите после неё':conns.length+Object.keys(bots).length>=7?'На борту нет мест':'';
+   if(why){c.send({t:'no',why});return setTimeout(()=>c.close(),500)}conns.push(c)});
   c.on('data',d=>{if(d.t==='sab')return pierce(c.peer);if(d.t==='alarm')return alarm(c.peer);if(d.t==='vote')return vote(c.peer,d.who);if(d.t!=='pos')return;if(!others[c.peer])say(d.p.n+' на борту');others[c.peer]={...d.p,c:others[c.peer]?.c??(conns.indexOf(c)+1)%8}});
   c.on('close',()=>{conns=conns.filter(k=>k!==c);delete others[c.peer]})})};
-$('join').onclick=()=>{initSound();
+$('join').onclick=()=>{initSound();refused='';
  code=$('code').value.trim().toUpperCase();if(code.length!==4)return $('msg').textContent='Введите 4 знака';
  $('msg').textContent='Подключаюсь…';peer=new Peer();peer.on('error',fail);
  peer.on('open',id=>{myId=id;hostConn=peer.connect('shp1-'+code,{reliable:true});
-  hostConn.on('open',start);
-  hostConn.on('data',d=>{if(d.t==='role'){isTraitor=d.traitor;say(isTraitor?'Ты ПРЕДАТЕЛЬ. Топи корабль и не попадись':'Ты в экипаже. Чини пробоины и шли SOS')}else if(d.t==='tp'){x=d.x;z=d.z}else{others=d.p;S=d.s}});
-  hostConn.on('close',()=>say('Ведущий вышел из игры'))})};
+  hostConn.on('open',()=>setTimeout(()=>{if(!refused)start()},400));
+  hostConn.on('data',d=>{if(d.t==='no'){refused=d.why;running=false;$('menu').style.display='flex';$('msg').textContent=refused;peer.destroy&&peer.destroy()}else if(d.t==='role'){isTraitor=d.traitor;say(isTraitor?'Ты ПРЕДАТЕЛЬ. Топи корабль и не попадись':'Ты в экипаже. Чини пробоины и шли SOS')}else if(d.t==='tp'){x=d.x;z=d.z}else{others=d.p;S=d.s}});
+  hostConn.on('close',()=>{if(!refused)say('Ведущий вышел из игры')})})};
 
 const keys={};addEventListener('keydown',e=>keys[e.code]=1);addEventListener('keyup',e=>keys[e.code]=0);
 let move=null,look=null;const el=R.domElement;
@@ -387,7 +400,7 @@ el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;mo
 el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
 
 let last=performance.now(),sent=0,ruled=performance.now();
-function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;let walking=false;
+function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.min(.05,(now-last)/1000);last=now;let walking=false;
  if(running){
   let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
   if(move){f=-move.dy/50;s=move.dx/50}
