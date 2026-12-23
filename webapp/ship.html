@@ -17,7 +17,7 @@ button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #
 #bot,#go{position:fixed;right:14px;width:150px;display:none}
 #bot{bottom:24px;opacity:.85}#go{bottom:84px;background:#7a4a10}
 #acts{position:fixed;right:14px;bottom:24px;display:none;flex-direction:column;gap:10px}
-#acts button{width:140px;height:64px;border-radius:32px;display:none}
+#acts button{-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;width:140px;height:64px;border-radius:32px;display:none}
 #act{background:#1d4a3a}#sab{background:#6a1d1d}#alarm{background:#6a5a10}
 #bars{position:fixed;left:12px;bottom:18px;width:150px;display:none;font-size:12px;pointer-events:none;text-shadow:0 1px 3px #000}
 #bars div{height:8px;background:#0006;border-radius:4px;margin:2px 0 6px;overflow:hidden}#bars i{display:block;height:100%;width:0}
@@ -187,7 +187,7 @@ function bubble(text){const c=document.createElement('canvas');c.width=512;c.hei
  const w=Math.min(500,g.measureText(text).width+36);g.fillStyle='rgba(245,242,230,.95)';g.fillRect(256-w/2,14,w,62);g.fillStyle='#14181c';g.textAlign='center';g.textBaseline='middle';g.fillText(text,256,46,470);
  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));s.scale.set(1.7,.32,1);s.position.y=2.45;return s}
 const avatars={};
-function crew(){return {...others,...bots,[myId]:{x,z,yaw,n:myName,c:0,...(others[myId]||{})}}}
+function crew(){return {...others,...bots,[myId]:{x,z,yaw,n:myName,c:0,h:holding,...(others[myId]||{})}}}
 function drawCrew(now){const all={...others,...bots};delete all[myId];
  for(const id in avatars)if(!all[id]){scene.remove(avatars[id]);delete avatars[id]}
  for(const id in all){const p=all[id],a=avatars[id]||(avatars[id]=sailor(p));
@@ -328,6 +328,7 @@ function slowPhone(){if(ratio<=1)lamps.forEach((l,i)=>{if(i%2)l.visible=false})}
 function say(t){note=t;noteT=performance.now()+3500}
 function start(){keepAwake();running=true;$('menu').style.display='none'}
 $('go').onclick=begin;
+addEventListener('contextmenu',e=>e.preventDefault());
 const hold=v=>e=>{e.preventDefault();holding=v};
 $('act').onpointerdown=hold(true);$('act').onpointerup=$('act').onpointercancel=$('act').onpointerleave=hold(false);
 $('sab').onclick=()=>{if(isHost)pierce(myId);else hostConn?.send({t:'sab'})};
