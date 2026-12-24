@@ -5,6 +5,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>window.THREE||document.write('<script src="https://unpkg.com/three@0.128.0/build/three.min.js"><\/script>')</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#05090d;color:#dfe8ea;font:16px Georgia,serif;touch-action:none;user-select:none}
 canvas{display:block}
@@ -43,6 +44,7 @@ a{color:#9db6c2;font-size:13px}
 <button id="go" style="width:230px">Откликнуться</button>
 <div style="font-size:13px;opacity:.7;max-width:300px">Лучше в наушниках. Левой половиной экрана идёшь, правой осматриваешься. Реплики листаются нажатием на рацию (на клавиатуре Enter или E).</div>
 <a href="/app/lighthouse-coop.html">Старый «Маяк» на четверых</a>
+<details style="font-size:11px;opacity:.4"><summary>Авторы</summary>3D-модель генератора: orphanrtg (Sketchfab)</details>
 </div>
 <div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fear"></div><div id="fade"></div>
 <div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div><div id="diary" class="page"></div><button id="act"></button><button id="lamp2">Погасить фонарь</button><div id="meter"><i></i><b></b></div>
@@ -262,6 +264,24 @@ function talk(dt){
  if(!cur.c&&typed<cur.t.length){wait-=dt;while(wait<=0&&typed<cur.t.length){const ch=cur.t[typed++];voice(ch,cur.w);wait+=pause(ch)}drawLine()}}
 
 
+// настоящие модели; пока они грузятся (или не загрузились), видны простые фигуры
+function loadModel(name,size,axis,done){
+ if(!THREE.GLTFLoader)return;
+ new THREE.GLTFLoader().load('/app/'+name+'.glb',g=>{
+  const o=g.scene,box=new THREE.Box3();o.updateMatrixWorld(true);
+  // у модели с костями размер считаем по вершинам в текущей позе, иначе он неверный
+  const v=new THREE.Vector3();
+  o.traverse(m=>{if(!m.isMesh)return;if(m.isSkinnedMesh)m.skeleton.update();
+   const p=m.geometry.attributes.position;
+   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);if(m.isSkinnedMesh)m.boneTransform(i,v);box.expandByPoint(v.applyMatrix4(m.matrixWorld))}});
+  const dim=box.getSize(new THREE.Vector3()),k=size/(axis==='y'?dim.y:Math.max(dim.x,dim.z));
+  const c=box.getCenter(new THREE.Vector3()),holder=new THREE.Group();
+  o.position.set(-c.x,-box.min.y,-c.z);holder.add(o);holder.scale.setScalar(k);
+  o.traverse(m=>{if(m.isMesh){m.frustumCulled=false;if(m.material.map)m.material.emissiveMap=m.material.map,m.material.emissive.setHex(0x383838),m.material.metalness=Math.min(m.material.metalness,.3)}});
+  done(holder)})}
+
+let genModel;
+loadModel('generator',2.4,'x',h=>{h.position.set(GEN[0],0,GEN[1]);h.rotation.y=.9;scene.add(h);genG.visible=false;genModel=h});
 let frames=0,fpsFrom=0,ratio=Math.min(devicePixelRatio,1.5);
 function autoQuality(now){if(!running){fpsFrom=now;frames=0;return}frames++;
  if(now-fpsFrom<4000)return;const fps=frames*1000/(now-fpsFrom);frames=0;fpsFrom=now;
@@ -277,7 +297,7 @@ function setStage(s){stage=s;stageT=0}
 
 function begin(){
  initSound();keepAwake();running=true;scene.fog.density=.032;herLight.intensity=0;$('menu').style.display='none';$('end').style.display='none';
- S={f:[0,0,0],lever:0,gen:false,m:[0,-40]};x=0;z=34;yaw=0;pitch=0;found=0;clock=0;caughtTimes=0;hidden=0;litFor=0;choice='';genWas=false;queue=[];show(null);closeNote();
+ S={f:[0,0,0],lever:0,gen:false,m:[0,-40]};x=0;z=34;yaw=0;pitch=0;found=0;clock=0;redUntil=0;beat=0;bolt=9;screamed=false;finalLine=false;move=null;look=null;$('fade').style.opacity=$('fear').style.opacity=0;caughtTimes=0;hidden=0;litFor=0;choice='';genWas=false;queue=[];show(null);closeNote();
  torch.intensity=0;flash.visible=true;T=fresh();batt.forEach(b=>b.visible=true);can.visible=true;can.position.set(HUT[0]-1.2,.95,HUT[1]+.28);jerry.visible=true;cat.position.set(HOME[0],0,HOME[1]);cat.rotation.y=1.4;beam.rotation.set(0,0,0);her.visible=false;beam.visible=false;playFrom=performance.now();setStage('boat');
  radio(M('…приём. Это лодка? Вижу огонёк. Живой, значит.'),
   M('Матвеич я. Смотритель. Временный. Тридцать первый год временный.'),
@@ -487,7 +507,7 @@ function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.mi
  water.visible=stage==='boat';water.position.set(0,.38+T.leak*.34,z-.7);
  flood.position.y=T.tide>0?.05+(16-T.tide)*.028:-.1;hatch.rotation.x=S.f[1]?-.9:-T.pull*.04;hatch.position.y=.15+(S.f[1]?.12:0);
  prints.forEach((p,i)=>p.visible=T.chair&&T.dark&&!S.f[2]);if(T.dark)printM.opacity=.55+.3*Math.sin(now/300);
- leverM.rotation.z=S.lever>clock?.7:-.4;genBulb.material.emissive.setHex(S.gen?0xffc040:0);if(S.gen){wheel.rotation.x=now/70;genG.position.y=Math.sin(now/22)*.012}genLight.intensity=S.gen?2.6:1.3;
+ leverM.rotation.z=S.lever>clock?.7:-.4;genBulb.material.emissive.setHex(S.gen?0xffc040:0);if(S.gen){wheel.rotation.x=now/70;genG.position.y=Math.sin(now/22)*.012;if(genModel)genModel.position.y=Math.abs(Math.sin(now/22))*.015}genLight.intensity=S.gen?2.6:1.3;
  if(stage!=='final'&&stage!=='end'&&stage!=='aim'){lamp.material.color.setHex(0x333333);beam.visible=false;her.position.y=0}
  her.position.x=S.m[0];her.position.z=S.m[1];
  her.rotation.y=Math.atan2((stage==='final'||stage==='aim'?TOWER[0]:x)-S.m[0],(stage==='final'||stage==='aim'?TOWER[1]:z)-S.m[1]);
