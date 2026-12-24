@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Последний маяк</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE||document.write('<script src="https://unpkg.com/three@0.128.0/build/three.min.js"><\/script>')</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="/app/net.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#05090d;color:#dfe8ea;font:16px Georgia,serif;touch-action:none;user-select:none}
+canvas{display:block}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;justify-content:center;align-items:center;background:#05090d;padding:24px;text-align:center}
+h1{font-weight:400;font-size:34px;margin:0;color:#f3d68a}
+button,input{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #6d7f86;background:#132028;color:inherit;width:230px;box-sizing:border-box;text-align:center}
+#hud{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}
+#act{position:fixed;right:20px;bottom:34px;width:110px;height:110px;border-radius:50%;display:none}
+#menu{overflow:auto;justify-content:safe center}
+.page{max-width:300px;box-sizing:border-box;padding:14px 16px;background:#d8ccae;color:#2b2115;font-size:14px;line-height:1.45;font-style:italic;text-align:left;box-shadow:0 8px 20px #000c;transform:rotate(-1deg);flex:none}
+#diary{position:fixed;left:50%;top:120px;margin-left:-150px;display:none;pointer-events:none}
+#arrow{position:fixed;left:0;right:0;top:66px;text-align:center;pointer-events:none;display:none;color:#f3d68a;text-shadow:0 1px 3px #000;font-size:13px}#arrow b{display:block;width:30px;margin:0 auto;font-size:28px;line-height:30px}
+#fear{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 50px #a0100a;opacity:0}
+#end{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 30%,#8a6f2acc,#05090df2 70%);z-index:3}
+</style></head><body>
+<div id="menu"><h1>Последний маяк</h1><div>Глава 1. Берег</div>
+<div class="page">«Если ты это читаешь, лампа погасла. Без неё <i>Оно</i> выходит из воды. Я разобрал генератор, чтобы никто чужой… а теперь сам не дойду. Три предохранителя в лесу. Свети на него, пока светишь, оно стоит. <br><br>Смотритель»</div>
+<button id="host">Создать игру</button>
+<input id="code" maxlength="4" placeholder="Код друга" autocomplete="off">
+<button id="join">Войти по коду</button><div id="msg"></div><details style="max-width:300px;font-size:14px;text-align:left"><summary style="text-align:center">Как выжить</summary><p>Левой половиной экрана идёшь, правой светишь.</p><p>Стрелка наверху ведёт к следующей цели.</p><p>Монстр замирает, только пока кто-то смотрит прямо на него.</p><p>Генератор: один дёргает рычаг, другой запускает. В одиночку после рычага есть 25 секунд.</p></details><div style="font-size:12px;opacity:.55">3D-модели (Sketchfab): монстр — youssefdarwish01, генератор — orphanrtg</div></div>
+<div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fear"></div><div id="diary" class="page"></div>
+<div id="end"><h1>Свет вернулся</h1><p id="etext"></p><button id="again">Пройти ещё раз</button></div><button id="act">Взять</button>
+<script>
+const $=id=>document.getElementById(id);
+if(window.Telegram){Telegram.WebApp.ready();Telegram.WebApp.expand();Telegram.WebApp.disableVerticalSwipes&&Telegram.WebApp.disableVerticalSwipes()}
+const FUSES=[[-22,-8],[19,-17],[4,-34]],GEN=[-6,-22],LEVER=[14,-4],TOWER=[0,-46];
+let isHost=false,peer,conns=[],hostConn,myId='h',code='';
+let others={},S={f:[0,0,0],lever:0,gen:false,done:false,m:[0,-40]};
+let x=0,z=8,yaw=0,pitch=0,running=false,note='',noteT=0;
+
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x14232f,.03);
+const cam=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,120);cam.rotation.order='YXZ';scene.add(cam);
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);R.setClearColor(0x14232f);document.body.prepend(R.domElement);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+scene.add(new THREE.HemisphereLight(0x9fbcd8,0x3c3a2c,1.5));
+const torch=new THREE.SpotLight(0xfff1cc,2.2,42,.56,.6);cam.add(torch);cam.add(torch.target);torch.target.position.set(0,0,-1);
+function mesh(g,c,px,py,pz,glow){const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:c,emissive:glow||0}));m.position.set(px,py,pz);scene.add(m);return m}
+const ground=mesh(new THREE.PlaneGeometry(90,110),0x3a3a2c,0,0,-18);ground.rotation.x=-Math.PI/2;
+const sea=mesh(new THREE.PlaneGeometry(200,60),0x0d2634,0,.02,42);sea.rotation.x=-Math.PI/2;
+// деревья одинаковые у всех игроков
+const barkMat=new THREE.MeshLambertMaterial({color:0x3b2a1c}),leafMat=[0x1b3d2e,0x224733].map(c=>new THREE.MeshLambertMaterial({color:c,flatShading:false}));
+// ветки с рваным краем, чтобы ель не выглядела конусом
+const treeGeo=[new THREE.CylinderGeometry(.14,.32,2.4,9),(()=>{const g=new THREE.ConeGeometry(1,1.5,22,3,true),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){const y=p.getY(i),edge=(.75-y)/1.5,a=Math.atan2(p.getZ(i),p.getX(i)),n=Math.round((a+Math.PI)/(Math.PI*2)*22)%22,j=1+(n%2?-.28:.1)*edge;
+  p.setXYZ(i,p.getX(i)*j,y-(n%2?0:.22*edge),p.getZ(i)*j)}g.computeVertexNormals();return g})()];
+leafMat.forEach(m=>m.side=THREE.DoubleSide);
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const trees=[],spots=[...FUSES,GEN,LEVER,TOWER,[0,8]];
+while(trees.length<120){const a=rnd()*76-38,b=rnd()*56-44;if(spots.some(s=>Math.hypot(a-s[0],b-s[1])<4))continue;trees.push([a,b]);
+ trunk(a,b,.8+(trees.length%5)*.11,trees.length*2.4)}
+function trunk(a,b,k,turn){const g=new THREE.Group();g.position.set(a,0,b);g.scale.setScalar(k);g.rotation.y=turn;scene.add(g);
+ const t=new THREE.Mesh(treeGeo[0],barkMat);t.position.y=1.2;g.add(t);
+ [[2,1.55],[2.9,1.3],[3.75,1.02],[4.55,.72],[5.25,.42]].forEach(([y,r],i)=>{const c=new THREE.Mesh(treeGeo[1],leafMat[(i+trees.length)%2]);c.position.y=y;c.scale.set(r,1,r);c.rotation.y=i*.7;g.add(c)})}
+const fuseM=FUSES.map(p=>mesh(new THREE.BoxGeometry(.4,.4,.4),0xffc94d,p[0],.6,p[1],0x8a5a00));
+const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,205,90,.9)');r.addColorStop(1,'rgba(255,205,90,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+const glows=FUSES.map(p=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.set(p[0],.8,p[1]);scene.add(s);return s});
+const genM=mesh(new THREE.BoxGeometry(2,1.3,1.2),0x7a3b32,GEN[0],.65,GEN[1]);
+const leverM=mesh(new THREE.BoxGeometry(.25,1.4,.25),0xb8c4c8,LEVER[0],.7,LEVER[1],0x222a2c);
+for(let i=0;i<6;i++){const r=y=>3-y/16;mesh(new THREE.CylinderGeometry(r((i+1)*16/6),r(i*16/6),16/6,32),i%2?0x9c3b30:0xcfc9bb,TOWER[0],(i+.5)*16/6,TOWER[1])}
+mesh(new THREE.CylinderGeometry(2.7,2.7,.3,32),0x2a2f33,TOWER[0],16.1,TOWER[1]);
+for(let i=0;i<20;i++){const a=i/20*Math.PI*2;mesh(new THREE.CylinderGeometry(.05,.05,1,6),0x2a2f33,TOWER[0]+Math.cos(a)*2.55,16.7,TOWER[1]+Math.sin(a)*2.55)}
+mesh(new THREE.ConeGeometry(2,1.6,24),0x7a2e26,TOWER[0],19,TOWER[1]);
+mesh(new THREE.BoxGeometry(1.3,2.3,.4),0x241a12,TOWER[0],1.15,TOWER[1]+2.85);
+for(const h of [5.3,10.7])mesh(new THREE.BoxGeometry(.7,1,.3),0x16222b,TOWER[0],h,TOWER[1]+3.05-h/16);
+const lamp=mesh(new THREE.SphereGeometry(1.4,12,8),0x333333,TOWER[0],17,TOWER[1]);lamp.material.fog=false;
+const genLight=new THREE.PointLight(0xffa040,1.3,9);genLight.position.set(GEN[0]+1,2.6,GEN[1]+1.5);scene.add(genLight);
+const monster=new THREE.Group();scene.add(monster);
+const body=new THREE.Mesh(new THREE.CylinderGeometry(.2,.55,2.6,7),new THREE.MeshLambertMaterial({color:0x050505}));body.position.y=1.3;monster.add(body);
+[-.14,.14].forEach(e=>{const eye=new THREE.Mesh(new THREE.SphereGeometry(.06),new THREE.MeshBasicMaterial({color:0xff3b30}));eye.position.set(e,2.35,.24);monster.add(eye)});
+const avatars={};
+function avatar(id){if(!avatars[id]){const g=new THREE.Group();const b=new THREE.Mesh(new THREE.CylinderGeometry(.3,.35,1.3,8),new THREE.MeshLambertMaterial({color:0xd98c2b,emissive:0x3a2000}));b.position.y=.65;const h=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),b.material);h.position.y=1.55;g.add(b,h);scene.add(g);avatars[id]=g}return avatars[id]}
+
+// звуки: волны у берега, шаги, рычание со стороны монстра, запуск генератора
+const AC=window.AudioContext||window.webkitAudioContext;
+let ac,snd={},genWas=false,growlAt=0;
+function initSound(){
+ if(!AC)return;
+ if(ac){ac.resume();return}
+ ac=new AC();ac.resume();
+ ['waves','steps','growl','generator'].forEach(n=>fetch('/app/'+n+'.mp3')
+  .then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
+  .then(b=>ac.decodeAudioData(b,buf=>{snd[n]=buf;if(n==='waves'||n==='steps')snd[n+'G']=play(n,0,0,true)},()=>{}))
+  .catch(()=>{}))}
+function play(n,vol,pan,loop){
+ if(!snd[n])return;
+ const src=ac.createBufferSource(),g=ac.createGain();src.buffer=snd[n];src.loop=!!loop;g.gain.value=vol;
+ let out=g;if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
+ src.connect(g);out.connect(ac.destination);src.start();return g}
+function soundStep(now,walking){
+ if(!ac)return;
+ // чем ближе к морю (z растёт), тем громче волны
+ if(snd.wavesG)snd.wavesG.gain.value=.15+.55*Math.max(0,Math.min(1,(z+52)/63));
+ if(snd.stepsG)snd.stepsG.gain.setTargetAtTime(walking?2:0,ac.currentTime,.05);
+ if(S.gen&&!genWas){const dx=GEN[0]-x,dz=GEN[1]-z,d=Math.hypot(dx,dz);play('generator',Math.max(.6,3-d/15),0)}
+ genWas=S.gen;
+ if(monster.visible&&now>growlAt){
+  const dx=S.m[0]-x,dz=S.m[1]-z,d=Math.hypot(dx,dz)||1;
+  if(d<28&&snd.growl){
+   play('growl',Math.pow(1-d/28,1.5),Math.max(-1,Math.min(1,(Math.cos(yaw)*dx-Math.sin(yaw)*dz)/d)));
+   growlAt=now+3500+d*150}}}
+
+// настоящие модели; пока они грузятся (или не загрузились), видны простые фигуры
+function loadModel(name,size,axis,done){
+ if(!THREE.GLTFLoader)return;
+ new THREE.GLTFLoader().load('/app/'+name+'.glb',g=>{
+  const o=g.scene,box=new THREE.Box3();o.updateMatrixWorld(true);
+  // у модели с костями размер считаем по вершинам в текущей позе, иначе он неверный
+  const v=new THREE.Vector3();
+  o.traverse(m=>{if(!m.isMesh)return;if(m.isSkinnedMesh)m.skeleton.update();
+   const p=m.geometry.attributes.position;
+   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);if(m.isSkinnedMesh)m.boneTransform(i,v);box.expandByPoint(v.applyMatrix4(m.matrixWorld))}});
+  const dim=box.getSize(new THREE.Vector3()),k=size/(axis==='y'?dim.y:Math.max(dim.x,dim.z));
+  const c=box.getCenter(new THREE.Vector3()),holder=new THREE.Group();
+  o.position.set(-c.x,-box.min.y,-c.z);holder.add(o);holder.scale.setScalar(k);
+  o.traverse(m=>{if(m.isMesh){m.frustumCulled=false;if(m.material.map)m.material.emissiveMap=m.material.map,m.material.emissive.setHex(0x383838),m.material.metalness=Math.min(m.material.metalness,.3)}});
+  done(holder)})}
+let monsterModel;
+loadModel('monster',2.6,'y',h=>{monster.children.forEach(c=>c.visible=false);monster.add(h);monsterModel=h});
+loadModel('generator',2.4,'x',h=>{h.position.set(GEN[0],0,GEN[1]);h.rotation.y=.9;scene.add(h);genM.visible=false});
+
+let frames=0,fpsFrom=0,ratio=Math.min(devicePixelRatio,1.5);
+function autoQuality(now){if(!running){fpsFrom=now;frames=0;return}frames++;
+ if(now-fpsFrom<4000)return;const fps=frames*1000/(now-fpsFrom);frames=0;fpsFrom=now;
+ if(fps<30&&ratio>.7&&!document.hidden){ratio=Math.max(.7,ratio-.25);R.setPixelRatio(ratio);R.setSize(innerWidth,innerHeight);slowPhone()}}
+let lock=null;function keepAwake(){navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})}
+addEventListener('visibilitychange',()=>{if(!document.hidden&&running)keepAwake()});
+function slowPhone(){}
+function say(t){note=t;noteT=performance.now()+3500}
+const near=(px,pz,p,r=2.6)=>Math.hypot(px-p[0],pz-p[1])<r;
+const everyone=()=>({...others,[myId]:{x,z,yaw}});
+// ведущий решает, что произошло
+function hostAct(p){
+ FUSES.forEach((f,i)=>{if(!S.f[i]&&near(p.x,p.z,f))S.f[i]=1});
+ if(near(p.x,p.z,LEVER))S.lever=Date.now()+25000;
+ if(near(p.x,p.z,GEN,3)&&!S.gen&&S.f.every(Boolean)){
+  const all=Object.values(everyone());
+  const held=all.length>1?all.some(o=>near(o.x,o.z,LEVER)):S.lever>Date.now();
+  if(held)S.gen=true}
+}
+function hostStep(dt){
+ const all=Object.entries(everyone());
+ if(S.gen&&all.some(([,p])=>near(p.x,p.z,TOWER,5)))S.done=true;
+ if(!S.f.some(Boolean)||S.done)return;
+ const [mx,mz]=S.m;
+ const lit=all.some(([,p])=>{const dx=mx-p.x,dz=mz-p.z,d=Math.hypot(dx,dz)||1;return d<18&&(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)/d>.93});
+ let best,bd=1e9;all.forEach(([id,p])=>{const d=Math.hypot(p.x-mx,p.z-mz);if(d<bd){bd=d;best=[id,p]}});
+ if(!lit){S.m=[mx+(best[1].x-mx)/bd*1.7*dt,mz+(best[1].z-mz)/bd*1.7*dt];
+  if(bd<1.2){S.m=[Math.random()*60-30,-42];if(best[0]===myId)caught();else conns.find(c=>c.peer===best[0])?.send({t:'caught'})}}
+}
+let redUntil=0,found=0,diaryUntil=0,beat=0,playFrom=0,ended=false;
+const buzz=k=>{const h=window.Telegram&&Telegram.WebApp.HapticFeedback;h&&h.impactOccurred(k)};
+const PAGES=['«Первый нашёлся. Теперь оно знает, что ты здесь. Не поворачивайся спиной надолго».','«Нас было трое на смене. Я писал в журнал, что они уплыли. Они не уплывали».','«Когда загорится лампа, беги к двери и не оглядывайся. И если услышишь мой голос из воды, это не я».'];
+function caught(){x=0;z=8;yaw=0;redUntil=performance.now()+1600;buzz('heavy');play('growl',1.6,0);say('Оно тебя схватило. Ты очнулся на берегу')}
+function target(){
+ if(S.gen)return[TOWER,'маяк'];
+ const left=FUSES.filter((f,i)=>!S.f[i]);
+ if(left.length)return[left.sort((a,b)=>Math.hypot(a[0]-x,a[1]-z)-Math.hypot(b[0]-x,b[1]-z))[0],'предохранитель'];
+ return S.lever>Date.now()||Object.values(others).some(o=>near(o.x,o.z,LEVER))?[GEN,'генератор']:[LEVER,'рычаг']}
+function feel(now){
+ const n=S.f.filter(Boolean).length;
+ if(n>found){$('diary').textContent=PAGES[n-1];diaryUntil=now+8000;buzz('medium')}found=n;
+ $('diary').style.display=now<diaryUntil&&!S.done?'block':'none';
+ const [t,name]=target(),dx=t[0]-x,dz=t[1]-z,d=Math.hypot(dx,dz),turn=Math.atan2(Math.cos(yaw)*dx-Math.sin(yaw)*dz,-Math.sin(yaw)*dx-Math.cos(yaw)*dz);
+ $('arrow').style.display=S.done?'none':'block';$('arrow').firstChild.style.transform='rotate('+turn+'rad)';$('arrow').lastChild.textContent=name+', '+Math.round(d)+' м';
+ // чем ближе монстр, тем сильнее краснеют края и бьётся «сердце»
+ const md=monster.visible?Math.hypot(S.m[0]-x,S.m[1]-z):99,fear=Math.max(0,1-md/14);
+ $('fear').style.opacity=now<redUntil?1:fear*(.55+.45*Math.pow(Math.abs(Math.sin(now/(150+md*30))),6));
+ if(fear>.3&&now>beat){buzz('light');beat=now+350+md*60}
+ if(S.done&&!ended){ended=true;const sec=Math.round((now-playFrom)/1000);
+  $('etext').textContent='Луч маяка прошёл по воде, и то, что стояло на берегу, попятилось в море. Вы продержались '+Math.floor(sec/60)+' мин '+sec%60+' с. Из-за двери наверх тянет холодом, а по лестнице кто-то спускается… Продолжение в главе 2.';
+  $('end').style.display='flex';$('again').style.display=isHost?'block':'none'}
+ if(!S.done&&ended){ended=false;$('end').style.display='none'}}
+function fresh(){x=0;z=8;yaw=0;pitch=0;found=0;diaryUntil=0;playFrom=performance.now();say('Лампа снова погасла…')}
+$('again').onclick=()=>{S={f:[0,0,0],lever:0,gen:false,done:false,m:[0,-40]};genWas=false;conns.forEach(c=>c.send({t:'again'}));fresh()};
+
+function goal(){const n=S.f.filter(Boolean).length;
+ if(S.done)return 'Дверь маяка открыта. Конец первой главы';
+ if(S.gen)return 'Свет есть! Бегите к маяку';
+ if(n<3)return 'Найдите предохранители: '+n+'/3'+(n?'. Оно боится фонаря':'');
+ return 'Запустите генератор: один держит рычаг, другой жмёт у генератора (в одиночку есть 25 секунд)'}
+function action(){if(isHost)hostAct({x,z,yaw});else hostConn?.send({t:'act'})}
+$('act').onclick=()=>{ac&&ac.resume();action()};
+
+function start(){playFrom=performance.now();keepAwake();running=true;$('menu').style.display='none';$('act').style.display='block'}
+function fail(e){$('msg').textContent='Не получилось соединиться ('+(e.type||e)+'). Попробуйте ещё раз'}
+$('host').onclick=()=>{
+ initSound();
+ code=Math.random().toString(36).slice(2,6).toUpperCase().padEnd(4,'X');$('msg').textContent='Создаю…';
+ peer=new Peer('lmk1-'+code);peer.on('error',fail);
+ peer.on('open',()=>{isHost=true;start();say('Код для друзей: '+code)});
+ peer.on('connection',c=>{
+  c.on('open',()=>{if(conns.length>=3){c.send({t:'no'});return setTimeout(()=>c.close(),500)}conns.push(c);say('Друг присоединился')});
+  c.on('data',d=>{if(d.t==='pos')others[c.peer]=d.p;if(d.t==='act'&&others[c.peer])hostAct(others[c.peer])});
+  c.on('close',()=>{conns=conns.filter(k=>k!==c);delete others[c.peer]})})};
+$('join').onclick=()=>{
+ initSound();
+ code=$('code').value.trim().toUpperCase();if(code.length!==4)return $('msg').textContent='Введите 4 знака';
+ $('msg').textContent='Подключаюсь…';peer=new Peer();peer.on('error',fail);
+ peer.on('open',id=>{myId=id;hostConn=peer.connect('lmk1-'+code,{reliable:true});
+  hostConn.on('open',start);
+  hostConn.on('data',d=>{if(d.t==='caught')caught();else if(d.t==='again')fresh();else if(d.t==='no'){$('msg').textContent='Группа уже полная';running=false;$('menu').style.display='flex';$('act').style.display='none';hostConn.on('close',()=>{})}else{S=d.s;others=d.p;delete others[myId]}});
+  hostConn.on('close',()=>say('Ведущий вышел из игры'))})};
+
+const keys={};addEventListener('keydown',e=>{keys[e.code]=1;if(e.code==='KeyE'&&running)action()});addEventListener('keyup',e=>keys[e.code]=0);
+let move=null,look=null;const el=R.domElement;
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
+el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
+ if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY}};
+el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
+
+let last=performance.now(),sent=0;
+function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.min(.05,(now-last)/1000);last=now;
+ let walking=false;
+ if(running){
+  let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+  if(move){f=-move.dy/50;s=move.dx/50}
+  const l=Math.max(1,Math.hypot(f,s));f/=l;s/=l;
+  let nx=x+(-Math.sin(yaw)*f+Math.cos(yaw)*s)*4*dt,nz=z+(-Math.cos(yaw)*f-Math.sin(yaw)*s)*4*dt;
+  nx=Math.max(-40,Math.min(40,nx));nz=Math.max(-52,Math.min(11,nz));
+  if(!trees.some(t=>Math.hypot(nx-t[0],nz-t[1])<.7)&&Math.hypot(nx-TOWER[0],nz-TOWER[1])>3.4){walking=Math.hypot(nx-x,nz-z)>.005;x=nx;z=nz}
+  if(isHost)hostStep(dt);
+  if(now-sent>80){sent=now;if(isHost)conns.forEach(c=>c.send({s:S,p:everyone()}));else if(hostConn?.open)hostConn.send({t:'pos',p:{x,z,yaw}})}
+  $('hud').textContent=(now<noteT?note:goal())+(isHost?' · код '+code:'');
+  const what=S.done?'':FUSES.some((f,i)=>!S.f[i]&&near(x,z,f))?'Взять':near(x,z,LEVER)&&!S.gen?'Дёрнуть':near(x,z,GEN,3)&&!S.gen?(S.f.every(Boolean)?'Запустить':''):'';
+  $('act').style.display=what?'block':'none';$('act').textContent=what;
+  const hold=Math.ceil((S.lever-Date.now())/1000);if(isHost&&!S.gen&&hold>0&&now>=noteT)$('hud').textContent='Рычаг держится: '+hold+' с';
+  feel(now);
+ }
+ cam.position.set(x,1.6,z);cam.rotation.set(pitch,yaw,0);
+ fuseM.forEach((m,i)=>{m.visible=!S.f[i];m.rotation.y=now/600});
+ glows.forEach((g,i)=>{g.visible=!S.f[i];g.scale.setScalar(1.6+Math.sin(now/300+i*2)*.35)});
+ leverM.rotation.z=S.lever>Date.now()?.7:-.4;
+ genM.material.emissive.setHex(S.gen?0x553300:0);genLight.intensity=S.gen?2.6:1.3;
+ lamp.material.color.setHex(S.gen?0xffe9a0:0x333333);
+ monster.visible=S.f.some(Boolean)&&!S.done;monster.position.set(S.m[0],0,S.m[1]);monster.lookAt(x,0,z);
+ if(monsterModel){monsterModel.position.y=Math.abs(Math.sin(now/230))*.08;monsterModel.rotation.z=Math.sin(now/460)*.05}
+ for(const id in avatars)if(!others[id])avatars[id].visible=false;
+ for(const id in others){const a=avatar(id),p=others[id];a.visible=true;a.position.set(p.x,0,p.z);a.rotation.y=p.yaw}
+ if(running)soundStep(now,walking);
+ R.render(scene,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
