@@ -44,11 +44,12 @@ a{color:#9db6c2;font-size:13px}
 <button id="go" style="width:230px">Откликнуться</button>
 <div style="font-size:13px;opacity:.7;max-width:300px">Лучше в наушниках. Левой половиной экрана идёшь, правой осматриваешься. Реплики листаются нажатием на рацию (на клавиатуре Enter или E).</div>
 <a href="/app/lighthouse-coop.html">Старый «Маяк» на четверых</a>
+<a href="/app/tea.html">Сразу к главе 2</a>
 <details style="font-size:11px;opacity:.4"><summary>Авторы</summary>3D-модель генератора: orphanrtg (Sketchfab)</details>
 </div>
 <div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fear"></div><div id="fade"></div>
 <div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div><div id="diary" class="page"></div><button id="act"></button><button id="lamp2">Погасить фонарь</button><div id="meter"><i></i><b></b></div>
-<div id="end"><h1>Теперь ты наш</h1><p>Глава 1 пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Глава 2. «Чай» ещё пишется.</p><button id="again">Пройти ещё раз</button></div>
+<div id="end"><h1>Теперь ты наш</h1><p>Глава 1 пройдена.</p><p id="etext" style="max-width:320px"></p><button onclick="location.href='/app/tea.html'">Глава 2. «Чай»</button><button id="again">Пройти ещё раз</button></div>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
