@@ -5,10 +5,13 @@ import json
 import sqlite3
 import threading
 
+import keeper
 import relay
 
 # /relay для связи в 3D-играх подключается вместе с /app/ (см. relay.py)
 relay.install()
+# сообщения «Смотрителя» в личку и /keeper (см. keeper.py)
+keeper.install()
 
 
 class ChatSettings:
