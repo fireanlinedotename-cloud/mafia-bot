@@ -38,6 +38,11 @@ a{color:#9db6c2;font-size:13px}
 #lamp2{position:fixed;left:20px;bottom:34px;width:84px;height:84px;border-radius:50%;display:none;z-index:2;font-size:13px}
 #meter{position:fixed;left:50%;top:96px;width:240px;margin-left:-120px;height:16px;border:1px solid #6d7f86;border-radius:8px;background:#0b1418;display:none;overflow:hidden;z-index:2;pointer-events:none}
 #meter i,#meter b{position:absolute;top:0;bottom:0;left:0}#meter i{background:#2f7a4c}#meter b{background:#f3d68a}
+#bars i{position:fixed;left:0;right:0;height:0;background:#000;z-index:1;transition:height .5s;pointer-events:none}#bars i:first-child{top:0}#bars i:last-child{bottom:0}body.cine #bars i{height:7vh}
+#skip{position:fixed;right:12px;top:max(12px,env(safe-area-inset-top));display:none;z-index:4;font-size:13px;padding:7px 12px;opacity:.75}
+#mgh{position:fixed;left:16px;right:16px;top:58px;display:none;text-align:center;text-shadow:0 1px 4px #000;font-size:15px;pointer-events:none;z-index:2}
+#hold{position:fixed;left:50%;bottom:34px;width:180px;margin-left:-90px;height:70px;border-radius:35px;display:none;z-index:3;touch-action:none}#hold:active{background:#24424f}
+body.mg #radio{bottom:auto;top:128px}body.mg.low #radio{top:auto;bottom:12px}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 1. Вакансия</div>
 <div class="page" style="font-style:normal;text-align:center"><b>ТРЕБУЕТСЯ СМОТРИТЕЛЬ МАЯКА</b><br><br>Жильё, чай, кот.<br>Опыт не нужен. Лодка за наш счёт.<br><br><i>Спросить Матвеича.</i></div>
@@ -49,6 +54,7 @@ a{color:#9db6c2;font-size:13px}
 </div>
 <div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fear"></div><div id="fade"></div>
 <div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div><div id="diary" class="page"></div><button id="act"></button><button id="lamp2">Погасить фонарь</button><div id="meter"><i></i><b></b></div>
+<div id="bars"><i></i><i></i></div><button id="skip">Пропустить ▸▸</button><div id="mgh"></div><button id="hold"></button>
 <div id="end"><h1>Теперь ты наш</h1><p>Глава 1 пройдена.</p><p id="etext" style="max-width:320px"></p><button onclick="location.href='/app/tea.html'">Глава 2. «Чай»</button><button id="again">Пройти ещё раз</button></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -221,9 +227,12 @@ function play(n,vol,pan,loop){
  let out=g;if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
  src.connect(g);out.connect(ac.destination);src.start();return g}
 
+</script>
+<script src="/app/lighthouse-hands.js?v=1"></script>
+<script>
 // рация: буквы появляются по одной под голос, дальше только по нажатию
 let queue=[],cur=null,typed=0,wait=0,note=null;
-const fresh=()=>({leak:.15,flash:false,batt:[0,0],shoved:false,cat:0,can:false,pull:0,tide:0,chair:false,dark:false,jerry:0,fuel:false,crank:-1,aim:0,seen:false});
+const fresh=()=>({leak:.15,flash:false,batt:[0,0],shoved:false,cat:0,can:false,pull:0,tide:0,chair:false,dark:false,jerry:0,fuel:false,crank:-1,aim:0,seen:false,tw:0});
 let T=fresh();
 const meow=()=>{tone('sawtooth',520,820,.06,.18);setTimeout(()=>tone('sawtooth',820,430,.06,.35),170)};
 const M=t=>({w:'МАТВЕИЧ',t}),YOU=t=>({w:'ТЫ',t});
@@ -299,13 +308,14 @@ function setStage(s){stage=s;stageT=0}
 function begin(){
  initSound();keepAwake();running=true;scene.fog.density=.032;herLight.intensity=0;$('menu').style.display='none';$('end').style.display='none';
  S={f:[0,0,0],lever:0,gen:false,m:[0,-40]};x=0;z=34;yaw=0;pitch=0;found=0;clock=0;redUntil=0;beat=0;bolt=9;screamed=false;finalLine=false;move=null;look=null;$('fade').style.opacity=$('fear').style.opacity=0;caughtTimes=0;hidden=0;litFor=0;choice='';genWas=false;queue=[];show(null);closeNote();
+ if(mg)stopMg();if(cs){cs.done=null;endCut()}anim=null;dirty();grime.visible=true;crankG.rotation.z=0;roomL.intensity=stairL.intensity=0;burner.scale.setScalar(.01);burner.position.set(0,RY+1.45,0);jerry.position.set(SHED[0],0,SHED[1]);jerry.rotation.z=0;her.position.y=0;
  torch.intensity=0;flash.visible=true;T=fresh();batt.forEach(b=>b.visible=true);can.visible=true;can.position.set(HUT[0]-1.2,.95,HUT[1]+.28);jerry.visible=true;cat.position.set(HOME[0],0,HOME[1]);cat.rotation.y=1.4;beam.rotation.set(0,0,0);her.visible=false;beam.visible=false;playFrom=performance.now();setStage('boat');
  radio(M('…приём. Это лодка? Вижу огонёк. Живой, значит.'),
   M('Матвеич я. Смотритель. Временный. Тридцать первый год временный.'),
   {c:[['А почему в море так темно?',[M('Потому что лампа не горит. Для того тебя и позвали.')],'dark'],
       ['Чай в объявлении настоящий?',[M('Обижаешь. С чабрецом. Но сперва свет.')],'tea']]},
   M('Звать-то тебя как? А, вижу, тут записано: '+(NAME||'малой')+'.'),
-  M('Причалишь — топай в сторожку, где окно горит. Возьми фонарь.'),M('Да, лодка подтекает. Там ковшик, не стесняйся.'))}
+  M('Причалишь — топай в сторожку, где окно горит. Возьми фонарь.'),M('Да, лодка подтекает. Там ковшик, не стесняйся.'));arrival()}
 $('go').onclick=begin;$('again').onclick=begin;
 
 function catAt(){return[cat.position.x,cat.position.z]}
@@ -317,6 +327,7 @@ function what(){
   if(!T.shoved&&near(x,z,HOME,1.9))return 'Подвинуть кота';
   if(T.shoved&&!T.batt[1]&&near(x,z,HOME,1.9))return 'Взять батарейку';
   return ''}
+ if(stage==='tower')return ['Протереть линзу','Завести гирю','Зажечь горелку'][T.tw]||'';
  if(stage!=='fuses')return '';
  if(!S.f[0]){
   if(T.cat===1&&!T.can&&near(x,z,TABLE,2.2))return 'Взять шпроты';
@@ -337,44 +348,47 @@ function setDark(v){T.dark=v;torch.intensity=v||!T.batt[1]||!T.batt[0]?0:2.2;$('
 function gotFuse(i){
  S.f[i]=1;const n=++found;buzz('medium');tone('triangle',520,1040,.12,.35);
  if(i===2)setDark(false);
- if(n===1){S.m=[2,13];
-  page('«Первый нашёлся. Теперь оно знает, что ты здесь. Не поворачивайся спиной надолго». — из журнала смотрителя');
-  radio(M('Есть один! Молодец. Э… а море-то зашевелилось.'),M('Фонарём на неё. Пока светишь, стоит.'))}
+ if(n===1){
+  herRises(()=>{page('«Первый нашёлся. Теперь оно знает, что ты здесь. Не поворачивайся спиной надолго». — из журнала смотрителя');
+  radio(M('Есть один! Молодец. Э… а море-то зашевелилось.'),M('Фонарём на неё. Пока светишь, стоит.'))})}
  if(n===2){page('«Я писал в журнал, что она уплыла. Она не уплывала».');
   radio(M('Это что ты там читаешь? Мой почерк. Не бери в голову, бессонница.'))}
  if(n===3){page('«Если услышишь мой голос из воды, это не я». — почерк другой: мелкий, ровный, чернила расплылись',true);
   radio(M('Все три! Теперь генератор.'),M(T.fuel?'Рычаг у восточной тропы, он отскакивает. Дёрнул — и бегом заводить.':'Только он сухой. Канистра под навесом, у самого берега.'))}}
 function checkBatteries(){
  buzz('light');tone('square',700,900,.05,.1);
- if(T.batt[0]&&T.batt[1]){torch.intensity=2.2;setStage('fuses');hiss(3000,'highpass',.2,.15);
+ if(T.batt[0]&&T.batt[1])loadTorch();
+ else radio(M('Одна есть. Нужна вторая.'))}
+function torchReady(){
+ torch.intensity=2.2;setStage('fuses');hiss(3000,'highpass',.2,.15);
   radio(M('О, свет. Теперь слушай. Пробки выбило, а запасные я… разложил по острову. От чужих.'),
    {c:[['От каких чужих?',[M('От таких, что по берегу ходят. Увидишь — свети. Не любит.')]],
        ['Сами и собирайте.',[M('Я бы рад. Спина. И возраст. И она меня знает.'),YOU('Она?'),M('Оно. Я сказал «оно».')]]]},
    M('Три штуки: у поленницы, в разбитой лодке и на стуле. Стрелка покажет.'))}
- else radio(M('Одна есть. Нужна вторая.'))}
 function action(){
- const w=what();if(!w)return;ac&&ac.resume();
- if(w==='Черпать'){T.leak=Math.max(0,T.leak-.2);buzz('light');hiss(900,'bandpass',.35,.3);return}
+ const w=what();if(!w||mg||cs)return;ac&&ac.resume();
+ if(w!=='Черпать')hands_('grab');
+ if(w==='Черпать'){hands_('scoop',.5);T.leak=Math.max(0,T.leak-.2);buzz('light');hiss(900,'bandpass',.35,.3);return}
  if(w==='Взять фонарь'){T.flash=true;flash.visible=false;buzz('medium');
   radio(M('Щёлкни. Ну? Тишина? А, да. Я батарейки вынул, чтоб не сели.'),M('Одна вроде на полке. Вторая… спроси у кота.'));meow();return}
  if(w==='Взять батарейку'){const i=!T.batt[0]&&near(x,z,SHELF,1.8)?0:1;T.batt[i]=1;checkBatteries();return}
  if(w==='Подвинуть кота'){T.shoved=true;meow();cat.position.set(HUT[0]+1.6,0,HUT[1]-1);radio(M('Обиделся. Ничего, он отходчивый. Года через два.'));return}
- if(w==='Взять шпроты'){T.can=true;can.visible=false;buzz('light');radio(M('Я ничего не видел.'));return}
+ if(w==='Взять шпроты'){T.can=true;can.visible=false;buzz('light');openTin();return}
  if(w==='Угостить'){T.cat=2;T.can=false;can.visible=true;can.position.set(PERCH[0]+.6,.06,PERCH[1]);meow();radio(M('Выплюнул? Выплюнул. Забирай, пока он занят.'));return}
- if(w==='Открыть ящик'){T.tide=16;T.pull=0;hiss(400,'lowpass',.8,3);radio(M('Крышку заело? Тяни! И быстрее, прилив пошёл.'));return}
- if(w==='Тянуть'){T.pull++;buzz('medium');tone('square',140+T.pull*25,90,.1,.15);if(T.pull>=8){T.tide=0;gotFuse(1)}return}
+ if(w==='Открыть ящик'){T.tide=20;T.pull=0;hiss(400,'lowpass',.8,3);radio(M('Крышку заело? Тяни! И быстрее, прилив пошёл.'));pullHatch();return}
+ if(w==='Тянуть'){pullHatch();return}
  if(w==='Осмотреть стул'){T.chair=true;buzz('medium');
   radio(M('Пусто? Странно. Я клал на стул.'),YOU('Сиденье мокрое. И от него куда-то шли.'),M('…Следы, значит. Их на свету не видно. Погаси фонарь, если духу хватит.'),M('Только помни: в темноте её ничем не остановишь.'));return}
  if(w==='Взять'){if(!S.f[0]&&T.cat===2&&near(x,z,catAt(),2.4)){T.cat=3;gotFuse(0)}else gotFuse(2);return}
  if(w==='Взять канистру'){T.jerry=1;jerry.visible=false;buzz('medium');radio(M('Тяжёлая? Значит, полная. Неси аккуратно, не расплескай.'));return}
- if(w==='Залить'){T.jerry=0;T.fuel=true;hiss(1200,'bandpass',.3,1.8);radio(M(S.f.every(Boolean)?'Залил. Теперь рычаг у восточной тропы — и сразу заводить.':'Залил. Осталось собрать пробки.'));return}
+ if(w==='Залить'){pourFuel();return}
  if(w==='Дёрнуть'){S.lever=clock+40;buzz('medium');tone('square',160,60,.15,.25);return}
  if(w==='Завести'){if(S.lever<=clock){radio(M('Не схватывает. Сначала рычаг. Потом бегом сюда и дёргай шнур.'));return}
-  T.crank=0;radio(M('Шнур! Дёргай, когда стрелка в зелёном. Три раза.'));return}
- if(w==='Рвануть'){
-  if(S.lever<=clock){T.crank=-1;radio(M('Рычаг отскочил. Давай заново.'));return}
-  const m=marker();if(m>.38&&m<.62){T.crank++;buzz('medium');tone('sawtooth',60,110,.2,.35)}else{T.crank=Math.max(0,T.crank-1);hiss(300,'lowpass',.5,.3)}
-  if(T.crank>=3){T.crank=-1;S.gen=true;play('generator',2,0);buzz('heavy');radio(M('Пошла, родимая! Теперь к двери маяка. Не оглядывайся.'))}}}
+  T.crank=0;radio(M('Шнур! Три раза, и в такт.'));pullCord();return}
+ if(w==='Рвануть'){pullCord();return}
+ if(w==='Протереть линзу'){wipeLens();return}
+ if(w==='Завести гирю'){wind();return}
+ if(w==='Зажечь горелку'){light();return}}
 const marker=()=>.5+.5*Math.sin(clock*3.6);
 $('act').onclick=action;
 $('lamp2').onclick=()=>{setDark(!T.dark);hiss(3000,'highpass',.15,.08)};
@@ -415,9 +429,10 @@ function target(){
 function goal(){
  if(stage==='boat')return T.leak>.45?'Лодку заливает! Вычерпывайте':'Ночь. Лодка идёт к острову';
  if(stage==='hut')return !T.flash?'Найдите сторожку и возьмите фонарь':'Батарейки: '+(T.batt[0]+T.batt[1])+'/2';
+ if(stage==='tower')return ['Стекло лампы в соли','Заведите гирю механизма','Зажгите горелку',''][T.tw];
  if(stage==='aim')return 'Наведите луч на берег и держите';
  if(stage==='final')return '';
- if(T.tide>0)return 'Тяните крышку: '+T.pull+'/8. Вода прибывает: '+Math.ceil(T.tide)+' с';
+ if(T.tide>0)return 'Тяните крышку: '+T.pull+'/6. Вода прибывает: '+Math.ceil(T.tide)+' с';
  if(S.gen)return 'Свет есть! К маяку';
  if(T.crank>=0)return 'Шнур: '+T.crank+'/3. Рычаг держится '+Math.max(0,Math.ceil(S.lever-clock))+' с';
  const hold=Math.ceil(S.lever-clock);if(hold>0)return 'Рычаг держится: '+hold+' с';
@@ -455,25 +470,30 @@ function finalStep(){
 
 const keys={};addEventListener('keydown',e=>{keys[e.code]=1;if(!running||e.repeat)return;
  if(cur&&cur.c&&!note){const b=$('screen').children[{Digit1:0,Digit2:1}[e.code]];if(b)return b.click()}
+ if(cs&&e.code==='Escape')return endCut();
+ if(mg){const k={ArrowLeft:[-120,0],ArrowRight:[120,0],ArrowUp:[0,-120],ArrowDown:[0,120]}[e.code];if(k)swipe(k[0],k[1],80);if(e.code==='Space')return e.preventDefault()}
  if(e.code==='KeyF'&&$('lamp2').style.display==='block')$('lamp2').click();
  if(['Enter','Space','KeyE'].includes(e.code)){e.preventDefault();if(!next()&&e.code==='KeyE')action()}});addEventListener('keyup',e=>keys[e.code]=0);
 let move=null,look=null;const el=R.domElement;
-el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
-el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
+let sw=null;
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);if(cs)return;if(mg){sw={x:e.clientX,y:e.clientY,t:performance.now()};if(mg.type==='wind')mg.last=null;touch(e);return}const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
+el.onpointermove=e=>{if(mg){if(sw){touch(e);const dx=e.clientX-sw.x,dy=e.clientY-sw.y;if(mg&&mg.type!=='wipe'&&mg.type!=='wind'&&Math.hypot(dx,dy)>85){swipe(dx,dy,performance.now()-sw.t);sw=null}}return}if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
  if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY}};
-el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
+el.onpointerup=el.onpointercancel=e=>{sw=null;if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
 
 let last=performance.now();
 function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.min(.05,(now-last)/1000);last=now;
  let walking=false,eye=1.6;
  if(running&&stage!=='end'){
-  clock+=dt;stageT+=dt;talk(dt);
-  
-  if(stage==='boat'){
+  const busy=!!(cs||mg);clock+=dt;if(!busy)stageT+=dt;talk(dt);
+  if(mg&&T.tide>0)tasks(dt);
+
+  if(busy){}
+  else if(stage==='boat'){
    T.leak=Math.min(1,T.leak+dt*.045);
    const k=Math.min(1,stageT/34);z=34-23.2*(k*k*(3-2*k));x=0;eye=1.45+Math.sin(clock*1.7)*.07*(1-k);
    if(k>=1){z=9.8;setStage('hut');hiss(300,'lowpass',.7,.8);radio(M('Приехали. Лодку не привязывай, она сама уйдёт. Шутка.'))}
-  }else if(stage!=='final'&&stage!=='aim'){
+  }else if(stage==='hut'||stage==='fuses'){
    const pace=T.jerry?3:4;
    let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
    if(move){f=-move.dy/50;s=move.dx/50}
@@ -481,24 +501,27 @@ function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.mi
    const nx=Math.max(-40,Math.min(40,x+(-Math.sin(yaw)*f+Math.cos(yaw)*s)*pace*dt)),nz=Math.max(-52,Math.min(11,z+(-Math.cos(yaw)*f-Math.sin(yaw)*s)*pace*dt));
    // по осям отдельно, чтобы скользить вдоль стен
    if(!blocked(nx,z)){walking=walking||Math.abs(nx-x)>.004;x=nx}if(!blocked(x,nz)){walking=walking||Math.abs(nz-z)>.004;z=nz}
-   if(stage==='fuses'){hostStep(dt);tasks(dt);if(S.gen&&near(x,z,TOWER,5))finale()}
+   if(stage==='fuses'){hostStep(dt);tasks(dt);if(S.gen&&near(x,z,TOWER,5))enterTower()}
   }
-  const w=what();$('act').style.display=w?'block':'none';$('act').textContent=w;
+  const w=what();$('act').style.display=w&&!cs&&!mg?'block':'none';$('act').textContent=w;
   $('act').style.bottom=(cur&&!note?$('radio').offsetHeight+46:34)+'px';
-  $('hud').textContent=goal();
-  const trail=stage==='fuses'&&T.chair&&!S.f[2];$('lamp2').style.display=trail?'block':'none';
+  $('hud').textContent=cs||mg?'':goal();
+  const trail=stage==='fuses'&&T.chair&&!S.f[2];$('lamp2').style.display=trail&&!cs&&!mg?'block':'none';
   $('lamp2').style.bottom=$('act').style.bottom;
-  const mt=$('meter');mt.style.display=T.crank>=0||stage==='aim'?'block':'none';
+  const mt=$('meter');if(!mg){mt.style.display=stage==='aim'?'block':'none';
   mt.children[0].style.cssText=stage==='aim'?'width:'+Math.min(100,T.aim*20)+'%':'left:38%;width:24%';
-  mt.children[1].style.cssText=stage==='aim'?'width:0':'left:'+marker()*97+'%;width:3%';
-  const hasArrow=stage==='hut'||stage==='fuses';$('arrow').style.display=hasArrow?'block':'none';
+  mt.children[1].style.cssText='width:0'}
+  const hasArrow=!cs&&!mg&&(stage==='hut'||stage==='fuses');$('arrow').style.display=hasArrow?'block':'none';
   const tg2=hasArrow&&target();if(hasArrow&&!tg2)$('arrow').style.display='none';
   if(tg2){const [t,name]=tg2,dx=t[0]-x,dz=t[1]-z,turn=Math.atan2(Math.cos(yaw)*dx-Math.sin(yaw)*dz,-Math.sin(yaw)*dx-Math.cos(yaw)*dz);
    $('arrow').firstChild.style.transform='rotate('+turn+'rad)';$('arrow').lastChild.textContent=name+', '+Math.round(Math.hypot(dx,dz))+' м'}
  }else{$('lamp2').style.display=$('meter').style.display='none';$('act').style.display='none';$('arrow').style.display='none';$('radio').style.display=$('diary').style.display='none';$('hud').textContent=''}
 
- cam.position.set(x,eye,z);cam.rotation.set(pitch,yaw,0);if(running&&stage==='aim')aimStep(dt);if(cam.fov!==72&&stage!=='final'&&stage!=='aim'){cam.fov=72;cam.updateProjectionMatrix()}
+ cam.position.set(x,eye,z);cam.rotation.set(pitch,yaw,0);if(stage==='tower')cam.position.set(0,RY+1.6,2.8);if(running&&stage==='aim')aimStep(dt);if(cam.fov!==72&&!cs&&!mg&&stage!=='final'&&stage!=='aim'){cam.fov=72;cam.updateProjectionMatrix()}
  if(running&&stage==='final')finalStep();
+ walkingNow=walking;handsStep(dt,now);
+ if(running){if(cs)cutStep(dt);else if(mg)mgStep(dt)}
+ rain.visible=cam.position.x<50&&cam.position.y<40;
  boat.position.set(0,stage==='boat'?Math.sin(clock*1.7)*.07:-.05,stage==='boat'?z-.7:10.5);boat.rotation.z=stage==='boat'?Math.sin(clock*1.3)*.03:.08;
  boatLight.intensity=1.1+Math.sin(now/90)*.08;
  const fv=[T.cat===2,false,T.chair&&T.dark];
@@ -509,7 +532,7 @@ function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.mi
  flood.position.y=T.tide>0?.05+(16-T.tide)*.028:-.1;hatch.rotation.x=S.f[1]?-.9:-T.pull*.04;hatch.position.y=.15+(S.f[1]?.12:0);
  prints.forEach((p,i)=>p.visible=T.chair&&T.dark&&!S.f[2]);if(T.dark)printM.opacity=.55+.3*Math.sin(now/300);
  leverM.rotation.z=S.lever>clock?.7:-.4;genBulb.material.emissive.setHex(S.gen?0xffc040:0);if(S.gen){wheel.rotation.x=now/70;genG.position.y=Math.sin(now/22)*.012;if(genModel)genModel.position.y=Math.abs(Math.sin(now/22))*.015}genLight.intensity=S.gen?2.6:1.3;
- if(stage!=='final'&&stage!=='end'&&stage!=='aim'){lamp.material.color.setHex(0x333333);beam.visible=false;her.position.y=0}
+ if(stage!=='final'&&stage!=='end'&&stage!=='aim'&&!(cs&&stage==='tower')){lamp.material.color.setHex(0x333333);beam.visible=false;if(!cs)her.position.y=0}
  her.position.x=S.m[0];her.position.z=S.m[1];
  her.rotation.y=Math.atan2((stage==='final'||stage==='aim'?TOWER[0]:x)-S.m[0],(stage==='final'||stage==='aim'?TOWER[1]:z)-S.m[1]);
  // закрывается от света руками
@@ -523,7 +546,7 @@ function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.mi
  if(running){
   if(snd.wavesG)snd.wavesG.gain.value=stage==='end'?.1:.15+.55*Math.max(0,Math.min(1,(z+52)/63));
   if(snd.stepsG)snd.stepsG.gain.setTargetAtTime(walking?2:0,ac.currentTime,.05);
-  const md=her.visible&&stage==='fuses'?Math.hypot(S.m[0]-x,S.m[1]-z):99,fear=Math.max(0,1-md/14);
+  const md=her.visible&&stage==='fuses'&&!cs&&!mg?Math.hypot(S.m[0]-x,S.m[1]-z):99,fear=Math.max(0,1-md/14);
   $('fear').style.opacity=clock<redUntil?1:fear*(.55+.45*Math.pow(Math.abs(Math.sin(now/(150+md*30))),6));
   $('fade').style.opacity=stage!=='end'&&clock<redUntil?(redUntil-clock)/1.8:0;
   if(fear>.3&&now>beat){buzz('light');tone('sine',70,40,.25*fear,.18);beat=now+350+md*60}}
