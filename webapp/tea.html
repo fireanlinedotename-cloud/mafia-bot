@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Смотритель. Чай</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE||document.write('<script src="https://unpkg.com/three@0.128.0/build/three.min.js"><\/script>')</script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#05090d;color:#dfe8ea;font:16px Georgia,serif;touch-action:none;user-select:none}
+canvas{display:block}
+button{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #6d7f86;background:#132028;color:inherit;box-sizing:border-box}
+#menu,#end{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:safe center;overflow:auto;background:#05090d;padding:24px;text-align:center;z-index:5}
+#end{display:none;background:radial-gradient(circle at 50% 30%,#5a4a22f0,#05090dfa 70%)}
+h1{font-weight:400;font-size:34px;margin:0;color:#f3d68a}
+.page{max-width:300px;box-sizing:border-box;padding:14px 16px;background:#d8ccae;color:#2b2115;font-size:14px;line-height:1.45;font-style:italic;text-align:left;box-shadow:0 8px 20px #000c;transform:rotate(-1deg);flex:none}
+.other{font-family:"Segoe Script","Bradley Hand",cursive;color:#1d3566;transform:rotate(1.5deg)}
+#hud{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000;font-size:14px}
+#arrow{position:fixed;left:0;right:0;top:52px;text-align:center;pointer-events:none;display:none;color:#f3d68a;text-shadow:0 1px 3px #000;font-size:12px}#arrow b{display:block;width:26px;margin:0 auto;font-size:24px;line-height:26px}
+#radio{position:fixed;left:10px;right:10px;bottom:max(12px,env(safe-area-inset-bottom));max-width:440px;margin:auto;display:none;z-index:3;box-sizing:border-box;padding:9px 12px 8px;background:linear-gradient(#2c3330,#161b1a);border:1px solid #4a5650;border-radius:16px;box-shadow:0 8px 24px #000b}
+#radio:before{content:"";position:absolute;right:28px;bottom:100%;width:8px;height:30px;background:#1f2524;border-radius:4px 4px 0 0}
+.rtop{display:flex;align-items:center;gap:8px;font:11px monospace;letter-spacing:2px;color:#9aa8a0;margin-bottom:6px}
+.led{width:8px;height:8px;border-radius:50%;background:#3a2a20}.talking .led{background:#ff7a3c;box-shadow:0 0 8px #ff7a3c}
+.bars{margin-left:auto;display:flex;gap:3px;align-items:center;height:12px}.bars b{width:3px;height:3px;background:#5f7268}.talking .bars b{animation:eq .28s infinite alternate}.bars b:nth-child(2n){animation-delay:.11s!important}.bars b:nth-child(3n){animation-delay:.19s!important}
+@keyframes eq{to{height:12px;background:#8fe0a8}}
+#screen{background:#0c1c14;border-radius:8px;box-shadow:inset 0 0 14px #000;padding:9px 11px;color:#b9f5c8;font:15px/1.42 ui-monospace,Menlo,monospace;min-height:64px}
+#screen i{visibility:hidden;font-style:normal}
+#screen button{display:block;width:100%;margin:5px 0;padding:9px;font:14px/1.3 ui-monospace,Menlo,monospace;text-align:left;background:#12301f;border-color:#3d7a55;color:#d6ffe0}
+#rnext{text-align:right;font:11px monospace;color:#8fe0a8;height:14px;margin-top:4px;visibility:hidden}
+#rnext.on{visibility:visible;animation:blink .8s infinite alternate}@keyframes blink{to{opacity:.35}}
+#diary{position:fixed;left:50%;top:110px;transform:translateX(-50%);width:280px;display:none;z-index:2}
+#act{position:fixed;right:20px;bottom:34px;width:110px;height:110px;border-radius:50%;display:none;z-index:2}
+#fear{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 50px #020a12;opacity:0}
+#fade{position:fixed;inset:0;pointer-events:none;background:#000;opacity:0;z-index:1}
+#diary span{visibility:hidden}
+#diary:after{content:"коснись ▸";display:block;text-align:right;font-style:normal;font-size:11px;opacity:.5}
+a{color:#9db6c2;font-size:13px}
+#lamp2{position:fixed;left:20px;bottom:34px;width:84px;height:84px;border-radius:50%;display:none;z-index:2;font-size:13px}
+#meter{position:fixed;left:50%;top:96px;width:240px;margin-left:-120px;height:16px;border:1px solid #6d7f86;border-radius:8px;background:#0b1418;display:none;overflow:hidden;z-index:2;pointer-events:none}
+#meter i,#meter b{position:absolute;top:0;bottom:0;left:0}#meter i{background:#2f7a4c}#meter b{background:#f3d68a}
+</style>
+<style>
+#wires{position:fixed;left:50%;top:50%;transform:translate(-50%,-60%);width:260px;display:none;z-index:4;padding:14px;background:#161b1a;border:1px solid #4a5650;border-radius:14px;text-align:center}
+#wires div{display:flex;justify-content:space-between;margin-top:10px}#wires button{width:96px;height:44px;color:#000;border-width:3px}#wires button.sel{border-color:#fff}#wires button:disabled{opacity:.3}
+#perm{display:flex;flex-direction:column;gap:10px;max-width:300px;font-size:14px}
+</style></head><body>
+<div id="menu"><h1>Смотритель</h1><div>Глава 2. Чай</div>
+<div id="perm"><div class="page" style="font-style:normal">Матвеич может <b>писать тебе в личку</b>, когда тебя нет в игре. Это часть истории: не больше трёх сообщений в день, ночью тишина, отключается кнопкой под любым сообщением или командой /uvolitsya.</div>
+<button id="allow">Пусть пишет</button></div>
+<button id="go" style="width:230px">Войти в сторожку</button>
+<div id="pmsg" style="font-size:13px;opacity:.7;max-width:300px">Без разрешения всё то же самое скажут по рации.</div>
+<a href="/app/lighthouse.html">Глава 1</a></div>
+<div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fade"></div>
+<div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div>
+<div id="diary" class="page"></div><button id="act"></button><div id="meter"><i></i><b></b></div>
+<div id="wires"><div style="display:block;margin:0">Соедини провода по цвету</div></div>
+<div id="end"><h1>Это ветер</h1><p>Глава 2 пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Глава 3. «Ночная смена» ещё пишется.</p><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
+<script>
+const $=id=>document.getElementById(id);
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand();tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}
+const buzz=k=>{tg&&tg.HapticFeedback&&tg.HapticFeedback.impactOccurred(k)};
+const NAME=((tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.first_name)||'').slice(0,20);
+let running=false,stage='menu',clock=0,x=0,z=2.6,yaw=0,pitch=-.1,choice='',T={};
+
+// связь с ботом: только из Telegram, и только то, что нужно для сообщений
+const body=event=>JSON.stringify({event,initData:tg&&tg.initData||'',tz:-new Date().getTimezoneOffset()});
+let mail={on:false,replies:0,last:''};
+function send(event){if(!tg||!tg.initData)return Promise.resolve();
+ return fetch('/keeper',{method:'POST',body:body(event),keepalive:true}).then(r=>r.ok?r.json():null).then(d=>{if(d)mail=d}).catch(()=>{})}
+function gone(){if(running&&stage!=='end'&&mail.on&&tg&&tg.initData)navigator.sendBeacon('/keeper',body('leave'))}
+addEventListener('visibilitychange',()=>{document.hidden?gone():send('back')});addEventListener('pagehide',gone);
+function permText(){if(mail.on){$('allow').textContent='Матвеич тебе напишет ✓';$('allow').disabled=true}}
+if(!tg||!tg.initData){$('perm').style.display='none'}else send('back').then(permText);
+$('allow').onclick=()=>{
+ const yes=()=>send('allow').then(()=>{permText();if(!mail.on)$('pmsg').textContent='Не получилось. Открой бота и нажми «Старт», потом попробуй снова.'});
+ if(tg.requestWriteAccess&&tg.isVersionAtLeast('6.9'))tg.requestWriteAccess(ok=>ok?yes():$('pmsg').textContent='Ладно, не напишет.');else yes()};
+
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,60);cam.rotation.order='YXZ';scene.add(cam);
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);R.setClearColor(0x0a121a);document.body.prepend(R.domElement);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+scene.add(new THREE.HemisphereLight(0x8fa6c0,0x3a2c1c,.75));
+const lampL=new THREE.PointLight(0xffb561,1.2,14);lampL.position.set(0,2.5,0);scene.add(lampL);
+function mesh(g,c,px,py,pz,glow,parent){const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:c,emissive:glow||0}));m.position.set(px,py,pz);(parent||scene).add(m);return m}
+const box=(w,h,d,c,px,py,pz,parent,glow)=>mesh(new THREE.BoxGeometry(w,h,d),c,px,py,pz,glow,parent);
+const cyl=(a,b,h,c,px,py,pz,parent,n)=>mesh(new THREE.CylinderGeometry(a,b,h,n||14),c,px,py,pz,0,parent);
+const ball=(r,c,px,py,pz,parent,glow)=>mesh(new THREE.SphereGeometry(r,14,12),c,px,py,pz,glow,parent);
+const group=(px,py,pz)=>{const g=new THREE.Group();g.position.set(px,py,pz);scene.add(g);return g};
+function paint(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));return new THREE.CanvasTexture(c)}
+const flat=(w,h,map,px,py,pz,ry)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map,transparent:true}));m.position.set(px,py,pz);m.rotation.y=ry||0;scene.add(m);return m};
+
+// комната 10 на 8, окно на север
+for(let i=0;i<10;i++)box(.98,.1,8,i%2?0x5a432c:0x523c28,-4.5+i,-.05,0);
+box(10,.1,8,0x2a241e,0,3.1,0);box(10.2,3.2,.2,0x5f4a36,0,1.55,4.1);box(.2,3.2,8.2,0x5a4533,-5.1,1.55,0);box(.2,3.2,8.2,0x5a4533,5.1,1.55,0);
+box(3.9,3.2,.2,0x5f4a36,-3.05,1.55,-4.1);box(3.9,3.2,.2,0x5f4a36,3.05,1.55,-4.1);box(2.2,1.1,.2,0x5f4a36,0,.55,-4.1);box(2.2,.8,.2,0x5f4a36,0,2.75,-4.1);
+box(2.3,.1,.3,0x3a2b1c,0,1.12,-4);box(.08,1.3,.1,0x3a2b1c,0,1.75,-4.05);box(2.2,.08,.1,0x3a2b1c,0,1.75,-4.05);
+// за окном: море и маяк
+box(30,.1,20,0x0d2634,0,-.3,-16);cyl(.35,.5,3.4,0xcfc9bb,.7,1.4,-9);cyl(.42,.42,.5,0x9c3b30,.7,1.6,-9);
+const far=ball(.22,0xffe9a0,.7,3.0,-9,null,0x806020);
+const glowTex=paint(64,64,g=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,215,130,.9)');r.addColorStop(1,'rgba(255,215,130,0)');g.fillStyle=r;g.fillRect(0,0,64,64)});
+const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));halo.position.copy(far.position);scene.add(halo);
+const rainTex=paint(128,128,g=>{g.strokeStyle='rgba(170,200,220,.45)';for(let i=0;i<40;i++){const a=Math.random()*128,b=Math.random()*128;g.beginPath();g.moveTo(a,b);g.lineTo(a-2,b+12);g.stroke()}});
+rainTex.wrapS=rainTex.wrapT=THREE.RepeatWrapping;flat(2.2,1.3,rainTex,0,1.75,-4.2);
+const handTex=paint(128,128,g=>{g.fillStyle='rgba(190,235,240,.75)';g.beginPath();g.ellipse(64,82,22,26,0,0,7);g.fill();[[34,56,-.5],[50,34,-.15],[68,28,.05],[86,36,.25],[100,66,.9]].forEach(([a,b,r])=>{g.beginPath();g.ellipse(a,b,6,19,r,0,7);g.fill()})});
+const hand=flat(.5,.5,handTex,.2,1.98,-3.93);hand.visible=false;
+const plank=box(1.5,.18,.07,0x8a6a45,-3.6,.9,3.6);plank.rotation.z=1.2;
+// плита, чайник, бочка
+box(1.1,.85,.8,0x2b2f33,-4.3,.42,-2.6);const ring=cyl(.26,.26,.04,0x441208,-4.3,.87,-2.6);
+const kettle=group(-4.3,.89,-2.6);cyl(.2,.26,.3,0xb9c0c4,0,.16,0,kettle);const sp=cyl(.04,.06,.3,0xb9c0c4,.27,.24,0,kettle);sp.rotation.z=-.9;ball(.04,0x222222,0,.34,0,kettle);
+mesh(new THREE.TorusGeometry(.17,.022,8,20,Math.PI),0x23282b,0,.3,0,0,kettle);
+cyl(.42,.36,.95,0x6b4a2e,-4.4,.47,-.9);cyl(.37,.37,.02,0x1d4a60,-4.4,.95,-.9);
+// полка со спичками и рацией
+box(.5,.07,1.9,0x6d5236,-4.75,1.25,.9);const matches=box(.14,.06,.2,0xc9a13b,-4.7,1.32,1.45,null,0x3a2a00);
+const set=group(-4.72,1.46,.45);box(.3,.34,.6,0x2c3330,0,0,0,set);cyl(.012,.012,.5,0x888888,0,.4,-.2,set);const setLed=ball(.03,0x3a2a20,.17,.09,.18,set);
+// стол, стулья, кружки
+box(1.8,.09,1.1,0x6d5236,1.3,.82,.2);[[-.8,-.45],[.8,-.45],[-.8,.45],[.8,.45]].forEach(([a,b])=>box(.09,.82,.09,0x4a3826,1.3+a,.41,.2+b));
+function chair(px,pz,ry){const g=group(px,0,pz);g.rotation.y=ry;box(.6,.08,.6,0x57422c,0,.48,0,g);box(.6,.75,.08,0x57422c,0,.9,.28,g);[[-.25,-.25],[.25,-.25],[-.25,.25],[.25,.25]].forEach(([a,b])=>box(.07,.48,.07,0x3f2f1f,a,.24,b,g));return g}
+const chairM=chair(1.3,-.75,Math.PI),chairY=chair(1.3,1.55,0);
+[[1.1,-.1],[1.55,.45]].forEach(([a,b])=>{cyl(.09,.08,.16,0x9c3b30,a,.95,b)});
+// кровать и шкаф
+box(1.5,.4,2.4,0x4a3826,4.2,.35,2.4);box(1.4,.18,2.3,0x6a7a80,4.2,.64,2.4);box(1.1,.16,.5,0xd8d0c0,4.2,.8,3.25);
+box(1,2.3,1.3,0x3f2f1f,4.5,1.15,-2.4);const door=group(3.98,1.15,-3.02);box(.06,2.15,1.2,0x57422c,0,0,.6,door);ball(.05,0xc9a13b,-.06,0,1.05,door);
+// фотография Кати
+const photoTex=paint(256,320,g=>{g.fillStyle='#e8dcc0';g.fillRect(0,0,256,320);g.fillStyle='#b9a679';g.fillRect(18,18,220,250);
+ g.fillStyle='#6b4a2e';g.beginPath();g.arc(128,120,66,0,7);g.fill();g.fillStyle='#e9c7a5';g.beginPath();g.arc(128,132,50,0,7);g.fill();g.fillStyle='#6b4a2e';g.fillRect(80,82,96,28);
+ g.fillStyle='#2b2115';[108,148].forEach(a=>{g.beginPath();g.arc(a,132,5,0,7);g.fill()});g.strokeStyle='#8a3a2a';g.lineWidth=4;g.beginPath();g.arc(128,148,18,.3,2.8);g.stroke();
+ g.fillStyle='#9c3b30';g.beginPath();g.moveTo(70,268);g.lineTo(98,190);g.lineTo(158,190);g.lineTo(186,268);g.fill();g.fillStyle='#2b2115';g.font='italic 26px Georgia';g.textAlign='center';g.fillText('Катя, 6 лет',128,302)});
+box(.04,.82,.68,0x3a2b1c,4.98,1.75,.3);flat(.6,.75,photoTex,4.94,1.75,.3,-Math.PI/2);
+// Матвеич: свитер, борода, шапка, руки на кружке. Лицо всегда в тени козырька
+const man=group(1.3,0,-.75);
+const SW=0x2f4a5a;cyl(.27,.36,.72,SW,0,.88,0,man);ball(.3,SW,0,1.22,0,man).scale.set(1.15,.6,.85);
+ball(.19,0x9a7560,0,1.56,.02,man);ball(.15,0xb9b6ae,0,1.47,.12,man).scale.set(1,.95,.7);
+cyl(.19,.21,.14,0x14202a,0,1.72,0,man);box(.3,.03,.16,0x14202a,0,1.67,.2,man);
+[-1,1].forEach(s=>{const a=cyl(.08,.07,.6,SW,s*.3,1.0,.24,man);a.rotation.set(-1.15,0,s*.35);ball(.075,0x9a7560,s*.14,.93,.52,man)});
+box(.7,.28,.45,0x22262a,0,.56,.12,man);man.visible=false;
+// кот
+const cat=group(0,0,0),CAT=0x9a5a2a;
+ball(.2,CAT,0,.2,0,cat,0x201000).scale.z=1.35;ball(.15,CAT,0,.42,.2,cat,0x201000);
+[-.08,.08].forEach(e=>{cyl(0,.055,.1,CAT,e,.58,.2,cat,4);ball(.022,0x000000,e*.7,.45,.33,cat,0x9fe06a)});
+const tail=cyl(.03,.045,.45,CAT,0,.3,-.34,cat,8);tail.rotation.x=-.9;
+const prints=[];for(let i=0;i<9;i++){const m=new THREE.Mesh(new THREE.CircleGeometry(.11,10),new THREE.MeshBasicMaterial({color:0x5f8fa0,transparent:true,opacity:.6}));m.rotation.x=-Math.PI/2;m.scale.y=1.7;m.position.set(.1+i*.07+(i%2?.16:-.16),.012,-3.5+i*.42);m.visible=false;scene.add(m);prints.push(m)}
+
+// звуки: записи плюс то, что можно сделать шумом на месте
+const AC=window.AudioContext||window.webkitAudioContext;
+let ac,snd={},noise,rainGain;
+function initSound(){
+ if(!AC)return;if(ac){ac.resume();return}
+ ac=new AC();ac.resume();
+ noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ rainGain=hiss(3200,'highpass',.035,0,true);
+ ['waves'].forEach(n=>fetch('/app/'+n+'.mp3')
+  .then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
+  .then(b=>ac.decodeAudioData(b,buf=>{snd[n]=buf;snd.wavesG=play(n,.12,0,true)},()=>{}))
+  .catch(()=>{}))}
+function hiss(freq,type,vol,dur,loop,delay){
+ if(!ac)return;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime+(delay||0);
+ s.buffer=noise;s.loop=true;f.type=type;f.frequency.value=freq;g.gain.setValueAtTime(vol,t);
+ s.connect(f);f.connect(g);g.connect(ac.destination);s.start(t);
+ if(!loop){g.gain.exponentialRampToValueAtTime(.001,t+dur);s.stop(t+dur)}return g}
+function tone(type,from,to,vol,dur){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;
+ o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+ o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur)}
+const blip=()=>{hiss(1800,'bandpass',.18,.16);tone('square',900,880,.03,.09)};
+const scream=()=>{tone('sawtooth',1100,160,.16,2.6);tone('sawtooth',1170,150,.12,2.6);hiss(1400,'bandpass',.5,2.6)};
+function play(n,vol,pan,loop){
+ if(!snd[n])return;const src=ac.createBufferSource(),g=ac.createGain();src.buffer=snd[n];src.loop=!!loop;g.gain.value=vol;
+ let out=g;if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
+ src.connect(g);out.connect(ac.destination);src.start();return g}
+
+
+// рация: буквы появляются по одной под голос, дальше только по нажатию
+let queue=[],cur=null,typed=0,wait=0,note=null;
+const M=t=>({w:'МАТВЕИЧ',t}),YOU=t=>({w:'ТЫ',t});
+function radio(...l){queue.push(...l)}
+// «голос»: каждая гласная это слог со своей окраской
+const VOW={а:760,я:760,о:500,ё:500,у:360,ю:360,э:1150,е:1400,и:1900,ы:1300};
+function voice(ch,who){
+ const f=VOW[ch.toLowerCase()];if(!ac||!f)return;
+ const me=who==='ТЫ',t=ac.currentTime,o=ac.createOscillator(),b=ac.createBiquadFilter(),g=ac.createGain();
+ o.type=me?'triangle':'sawtooth';const p=(me?215:104)*(.9+Math.random()*.2);o.frequency.setValueAtTime(p,t);o.frequency.linearRampToValueAtTime(p*.92,t+.085);
+ b.type='bandpass';b.frequency.value=f;b.Q.value=me?1.5:3.5;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(me?.22:.5,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+.09);
+ o.connect(b);b.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.1)}
+const pause=ch=>'.!?…'.includes(ch)?.34:',;:—'.includes(ch)?.17:.042;
+function parts(el,t,n,tag){el.textContent=t.slice(0,n);const h=document.createElement(tag);h.textContent=t.slice(n);el.append(h)}
+function drawLine(){parts($('screen'),cur.t,typed,'i');const talking=typed<cur.t.length;$('radio').classList.toggle('talking',talking);$('rnext').className=talking?'':'on'}
+function show(l){
+ cur=l;const r=$('radio');r.style.display=l?'block':'none';if(!l)return;
+ $('who').textContent=l.c?'ТВОЙ ОТВЕТ':l.w==='ТЫ'?'ТЫ':'РАЦИЯ · МАТВЕИЧ';
+ if(l.c){const sc=$('screen');sc.textContent='';r.classList.remove('talking');$('rnext').className='';
+  l.c.forEach(([label,reply,key])=>{const b=document.createElement('button');b.textContent=label;b.onclick=e=>{e.stopPropagation();buzz('light');if(key)choice=key;queue.unshift(YOU(label),...reply);show(null)};sc.append(b)});return}
+ typed=0;wait=.18;drawLine();if(l.w!=='ТЫ')blip()}
+function next(){
+ if(note){if(note.n<note.t.length){note.n=note.t.length;drawNote()}else closeNote();return true}
+ if(!cur||cur.c)return false;
+ if(typed<cur.t.length){typed=cur.t.length;drawLine()}else{if(cur.w!=='ТЫ')hiss(2400,'bandpass',.07,.09);show(queue.shift()||null)}
+ return true}
+$('radio').onclick=next;
+function drawNote(){parts($('diary'),note.t,note.n,'span')}
+function page(t,other){note={t,n:0,wait:.25};const d=$('diary');d.className='page'+(other?' other':'');d.style.display='block';drawNote()}
+function closeNote(){note=null;$('diary').style.display='none'}
+$('diary').onclick=next;
+function talk(dt){
+ // пока открыта записка, рация молчит
+ if(note){$('radio').style.display='none';
+  if(note.n<note.t.length){note.wait-=dt;while(note.wait<=0&&note.n<note.t.length){const ch=note.t[note.n++];if(note.n%3===0)hiss(4200,'highpass',.035,.05);note.wait+=pause(ch)*.8}drawNote()}
+  return}
+ if(!cur&&queue.length)show(queue.shift());
+ if(!cur)return;$('radio').style.display='block';
+ if(!cur.c&&typed<cur.t.length){wait-=dt;while(wait<=0&&typed<cur.t.length){const ch=cur.t[typed++];voice(ch,cur.w);wait+=pause(ch)}drawLine()}}
+
+
+
+const HIDES=[{at:[3.4,-2.4],cat:[3.5,-3.4],w:'Открыть шкаф'},{at:[3.1,2.4],cat:[3.3,3.4],w:'Заглянуть под кровать'},{at:[-3.5,-.9],cat:[-4.55,-1.7],w:'Посмотреть за бочкой'}];
+const AT={stove:[-3.5,-2.6],barrel:[-3.6,-.9],shelf:[-4,1.45],set:[-4,.45],plank:[-3.6,3],window:[0,-3.2],table:[1.3,.9],photo:[4.1,.3]};
+const near=(p,r)=>Math.hypot(x-p[0],z-p[1])<(r||1.25);
+const fresh=()=>({step:'kettle',has:false,water:false,put:false,matches:false,lit:false,wires:0,plank:false,hits:0,hide:Math.random()*3|0,opened:[],meow:3,photo:false,talk:false,end:0,boil:0});
+function goStep(s){T.step=s;clock=clock}
+
+function what(){
+ const s=T.step;
+ if(!T.photo&&near(AT.photo))return 'Посмотреть фото';
+ if(s==='kettle'){
+  if(!T.has)return near(AT.stove)?'Взять чайник':'';
+  if(!T.water)return near(AT.barrel)?'Набрать воды':'';
+  if(!T.put)return near(AT.stove)?'Поставить':'';
+  if(!T.matches)return near(AT.shelf)?'Взять спички':'';
+  return near(AT.stove)?'Зажечь':''}
+ if(s==='radio')return near(AT.set,.9)?'Чинить':'';
+ if(s==='window'){if(!T.plank)return near(AT.plank)?'Взять доску':'';return near(AT.window,1.5)?'Прибить':''}
+ if(s==='strange')return near(AT.stove)?'Потрогать чайник':'';
+ if(s==='cat'){const i=HIDES.findIndex((h,i)=>!T.opened.includes(i)&&near(h.at,1.3));return i<0?'':HIDES[i].w}
+ if(s==='tea')return near(AT.table,1.5)?'Сесть за стол':'';
+ if(s==='knock')return near(AT.window,1.5)?'Посмотреть':'';
+ return ''}
+
+function action(){
+ const w=what();if(!w)return;ac&&ac.resume();buzz('light');
+ if(w==='Посмотреть фото'){T.photo=true;page('На обороте карандашом: «Папе на остров. Приезжай в сентябре». Год не подписан.');return}
+ if(w==='Взять чайник'){T.has=true;tone('triangle',700,500,.08,.2);radio(M('Воду из бочки. Дождевая, самая вкусная.'));return}
+ if(w==='Набрать воды'){T.water=true;hiss(900,'bandpass',.3,1.4);return}
+ if(w==='Поставить'){T.put=true;tone('triangle',300,200,.1,.15);radio(M('Спички на полке. Я их от кота прячу.'),YOU('От кота?'),M('Он умный.'));return}
+ if(w==='Взять спички'){T.matches=true;matches.visible=false;return}
+ if(w==='Зажечь'){T.lit=true;hiss(2500,'highpass',.25,.5);goStep('radio');
+  radio(M('Горит. Пока кипит, глянь рацию на полке. Трещит, как дед на лавке.'),M('Это я про себя.'));return}
+ if(w==='Чинить'){openWires();return}
+ if(w==='Взять доску'){T.plank=true;plank.visible=false;return}
+ if(w==='Прибить'){T.hits++;tone('square',180,70,.25,.12);buzz('heavy');if(T.hits===1){plank.visible=true;plank.position.set(0,1.5,-3.96);plank.rotation.z=.08}
+  if(T.hits>=4){goStep('strange');T.boil=.01;radio(M('Во. Теперь не дует.'),M('Слышишь? Свистит. Нет… уже не свистит.'))}return}
+ if(w==='Потрогать чайник'){goStep('cat');T.opened=[];
+  radio(YOU('Чайник выключен. Кто-то повернул ручку.'),M('Я наверху. Весь вечер наверху.'),
+   {c:[['А кто тогда?',[M('Кот. Конечно, кот.'),YOU('У него лапки.'),M('Способные лапки.')]],
+       ['Мне это не нравится.',[M('Мне тоже поначалу не нравилось. Привыкнешь.')]]]},
+   M('Кстати, где он? Найди, а то он голодный выходит на берег. Слушай, откуда мяучит.'));return}
+ const i=HIDES.findIndex(h=>h.w===w);
+ if(i>=0){T.opened.push(i);if(i===0)T.open=true;
+  if(i===T.hide){const h=HIDES[i];cat.position.set(1.95,.87,.55);cat.rotation.y=-.8;meow(1);goStep('tea');man.visible=true;chairM.position.z=-.75;
+   radio(YOU('Вот ты где.'),M('Нашёлся? Садись. Я спустился, спина отпустила.'))}
+  else{hiss(300,'lowpass',.4,.3);radio(M('Пусто? Слушай лучше.'))}return}
+ if(w==='Сесть за стол'){goStep('talk');x=1.3;z=1.3;yaw=0;pitch=-.12;
+  const back=mail.last?[M('Ты мне писал: «'+mail.last+'». Я в журнал переписал. Лампа с того часа ярче.')]:[];
+  radio(...back,M('Ну, за первую смену'+(NAME?', '+NAME:'')+'. Ты молодец. Лампу зажёг.'),
+   {c:[['Что это было на берегу?',[M('Туман. Коряга. Нервы.'),YOU('У коряги были руки.'),M('Пей, остынет.')],'shore'],
+       ['Вы давно здесь?',[M('Приехал на один сезон. Тридцать один год назад.')],'long']]},
+   M('Видел фотку на стене? Катька. Ей тут шесть.'),M('…'),M('Тридцать семь, выходит.'),
+   {c:[['Почему вы к ней не съездите?',[M('Смену сдать некому. Было некому.'),YOU('Было?'),M('Чай пей.')],'go'],
+       ['Она вам пишет?',[M('Писала. Потом я перестал открывать.'),M('Страшно, когда долго не отвечал. Чем дольше, тем страшнее.')],'write']]},
+   M('А тебя на берегу кто-нибудь ждёт?'),
+   {c:[['Ждут.',[M('Вот и хорошо. Отвечай им, пока не отвык.')],'yes'],['Да не особо.',[M('Ну… значит, тебе тут понравится.'),M('Шучу. Наверное.')],'no']]},
+   M('Если уйдёшь посреди чая, я обижусь. И напишу, так и знай.'));T.talk=true;return}
+ if(w==='Посмотреть'){goStep('end');T.end=.01;hand.visible=true;prints.forEach(p=>p.visible=true);scream0();
+  radio(YOU('Ладонь на стекле. Мокрая.'),M('Это ветер.'),YOU('Она изнутри.'),M('…'),M('Допивай. Ночная смена твоя.'));return}}
+const meow=v=>{tone('sawtooth',520,820,.07*v,.18);setTimeout(()=>tone('sawtooth',820,430,.07*v,.35),170)};
+const scream0=()=>{tone('sine',90,40,.4,1.6);hiss(600,'lowpass',.3,1.2)};
+const knock=()=>{[0,.28,.56].forEach(d=>setTimeout(()=>tone('sine',150,60,.5,.13),d*1000));buzz('heavy')};
+
+// провода: коснись цвета слева, потом того же справа
+const COLS=['#e0605a','#62c97a','#e8c04a'];
+function openWires(){const w=$('wires');w.style.display='block';while(w.children.length>1)w.lastChild.remove();T.wires=0;let sel=null;
+ const order=[2,0,1];COLS.forEach((c,i)=>{const row=document.createElement('div');const a=document.createElement('button'),b=document.createElement('button');a.style.background=c;b.style.background=COLS[order[i]];a.dataset.c=i;b.dataset.c=order[i];
+  a.onclick=()=>{w.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));sel=a;a.classList.add('sel')};
+  b.onclick=()=>{if(sel&&sel.dataset.c===b.dataset.c){sel.disabled=b.disabled=true;sel.classList.remove('sel');sel=null;tone('square',600,900,.08,.1);buzz('medium');
+    if(++T.wires===3){w.style.display='none';goStep('window');hiss(2000,'bandpass',.4,.6);radio(M('О-о, чистый звук. А теперь окно. Дует из щели, доска у двери.'))}}
+   else{hiss(3000,'highpass',.3,.25);buzz('heavy')}};
+  row.append(a,b);w.append(row)})}
+
+function target(){
+ const s=T.step;
+ if(s==='kettle')return !T.has?[AT.stove,'чайник']:!T.water?[AT.barrel,'бочка']:!T.put?[AT.stove,'плита']:!T.matches?[AT.shelf,'спички']:[AT.stove,'плита'];
+ if(s==='radio')return[AT.set,'рация'];
+ if(s==='window')return T.plank?[AT.window,'окно']:[AT.plank,'доска'];
+ if(s==='strange')return[AT.stove,'чайник'];
+ if(s==='tea')return[AT.table,'стол'];
+ if(s==='knock')return[AT.window,'окно'];
+ return null}
+function goal(){return {kettle:'Поставьте чайник',radio:'Почините рацию',window:T.plank?'Прибейте доску: '+T.hits+'/4':'Окно дребезжит',strange:'Свист оборвался',cat:'Найдите Шпрота по голосу',tea:'Садитесь пить чай',talk:'',knock:'Кто-то стучит в окно',end:''}[T.step]||''}
+
+function begin(){
+ initSound();keepAwake();running=true;stage='play';$('menu').style.display=$('end').style.display='none';$('wires').style.display='none';
+ T=fresh();x=0;z=2.6;yaw=0;pitch=-.1;clock=0;choice='';queue=[];show(null);closeNote();move=look=null;
+ man.visible=false;hand.visible=false;prints.forEach(p=>p.visible=false);plank.visible=true;plank.position.set(-3.6,.9,3.6);plank.rotation.z=1.2;matches.visible=true;cat.position.set(0,0,-1);cat.rotation.y=0;chairM.position.z=-.75;
+ send('back');
+ radio(M('Утро. Ну, по часам. Доброе.'),M('Ты вчера отработал, так что по уставу — чай. Чайник на плите.'))}
+$('go').onclick=begin;$('again').onclick=begin;$('act').onclick=action;
+let lock=null;function keepAwake(){navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})}
+
+const keys={};addEventListener('keydown',e=>{keys[e.code]=1;if(!running||e.repeat)return;
+ if(cur&&cur.c&&!note){const b=$('screen').children[{Digit1:0,Digit2:1}[e.code]];if(b)return b.click()}
+ if(['Enter','Space','KeyE'].includes(e.code)){e.preventDefault();if(!next()&&e.code==='KeyE')action()}});addEventListener('keyup',e=>keys[e.code]=0);
+let move=null,look=null;const el=R.domElement;
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
+el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
+ if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY}};
+el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
+// мебель, сквозь которую нельзя
+const SOLID=[[-4.3,-2.6,1.1,.8],[-4.4,-.9,.85,.85],[1.3,.2,1.8,1.1],[4.2,2.4,1.5,2.4],[4.5,-2.4,1,1.3]];
+const blocked=(a,b)=>Math.abs(a)>4.65||Math.abs(b)>3.65||SOLID.some(s=>Math.abs(a-s[0])<s[2]/2+.25&&Math.abs(b-s[1])<s[3]/2+.25);
+
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(running&&stage==='play'){
+  clock+=dt;talk(dt);const s=T.step,sit=s==='talk';
+  if(!sit&&$('wires').style.display!=='block'){
+   let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),r=(keys.KeyD?1:0)-(keys.KeyA?1:0);if(move){f=-move.dy/50;r=move.dx/50}
+   const l=Math.max(1,Math.hypot(f,r));f/=l;r/=l;
+   const nx=x+(-Math.sin(yaw)*f+Math.cos(yaw)*r)*2.8*dt,nz=z+(-Math.cos(yaw)*f-Math.sin(yaw)*r)*2.8*dt;
+   if(!blocked(nx,z))x=nx;if(!blocked(x,nz))z=nz}
+  if(s==='cat'){T.meow-=dt;if(T.meow<0){T.meow=2.6;const h=HIDES[T.hide].cat,d=Math.hypot(h[0]-x,h[1]-z);meow(Math.max(.15,1.8-d*.28))}cat.position.set(HIDES[T.hide].cat[0],-2,HIDES[T.hide].cat[1])}
+  if(sit&&!cur&&!queue.length&&!note){goStep('knock');z=1.9;knock();radio(M('Слышал? Это ветка.'),YOU('Тут нет деревьев под окном.'))}
+  if(s==='knock'){T.meow-=dt;if(T.meow<0){T.meow=6;knock()}}
+  if(s==='end'&&!cur&&!queue.length&&!note){T.end+=dt;if(T.end>2){stage='end';send('evening').then(()=>{});
+    $('etext').textContent=(choice==='no'?'Ты сказал, что тебя не особо ждут. Матвеич это запомнил.':'Матвеич запомнил всё, что ты сказал за чаем.')+(mail.on?' Вечером он напишет.':'');$('end').style.display='flex'}}
+  const w=what();$('act').style.display=w&&!sit&&$('wires').style.display!=='block'?'block':'none';$('act').textContent=w;
+  $('act').style.bottom=(cur&&!note?$('radio').offsetHeight+46:34)+'px';
+  $('hud').textContent=goal();
+  const t=target();$('arrow').style.display=t?'block':'none';
+  if(t){const [p,name]=t,dx=p[0]-x,dz=p[1]-z;$('arrow').firstChild.style.transform='rotate('+Math.atan2(Math.cos(yaw)*dx-Math.sin(yaw)*dz,-Math.sin(yaw)*dx-Math.cos(yaw)*dz)+'rad)';$('arrow').lastChild.textContent=name}
+ }else{$('act').style.display=$('arrow').style.display=$('radio').style.display=$('diary').style.display='none';$('hud').textContent=''}
+
+ cam.position.set(x,T.step==='talk'?1.35:1.6,z);cam.rotation.set(pitch,yaw,0);
+ // чайник: пустой у плиты, в руках, на огне
+ kettle.visible=!(T.has&&!T.put);kettle.position.x=-4.3;if(T.lit&&(T.step==='radio'||T.step==='window'))kettle.position.x=-4.3+Math.sin(now/40)*.006;
+ ring.material.emissive.setHex(T.lit&&['radio','window'].includes(T.step)?0xa02a08:0);
+ setLed.material.color.setHex(T.wires>=3?0xff7a3c:0x3a2a20);
+ door.rotation.y+=((T.open?-1.9:0)-door.rotation.y)*.1;
+ if(T.step==='cat'||T.step==='strange')chairM.position.z=-.45;
+ if(T.step==='kettle'||T.step==='radio'||T.step==='window'){cat.position.set(-2.2,0,1.8);cat.rotation.y=now/4000}
+ tail.rotation.z=Math.sin(now/500)*.35;man.rotation.y=Math.sin(now/1900)*.05;man.position.y=Math.sin(now/900)*.006;
+ // чем чаще отвечаешь Матвеичу, тем ярче его лампа
+ const power=1+Math.min(mail.replies,5)*.25;halo.scale.setScalar(1.6*power+Math.sin(now/600)*.15);
+ lampL.intensity=1.15*Math.min(1.35,power)+Math.sin(now/130)*.04+(T.step==='end'&&Math.sin(now/45)>.6?-.8:0);
+ rainTex.offset.y=(now/1400)%1;
+ R.render(scene,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
