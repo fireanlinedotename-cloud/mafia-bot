@@ -1,0 +1,1 @@
+- Кисть: generic-hand из [@webxr-input-profiles/assets](https://github.com/immersive-web/webxr-input-profiles) (грузится с jsDelivr), лицензия MIT, Copyright (c) 2019 Amazon.
