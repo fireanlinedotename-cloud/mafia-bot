@@ -123,6 +123,6 @@ function build(gltf,side){
   orient(a,A,b,B){const basis=(u,v)=>{const x=V3(...u).normalize(),y=V3(...v);y.addScaledVector(x,-y.dot(x)).normalize();return new THREE.Matrix4().makeBasis(x,y,V3().crossVectors(x,y))};
    k.hand.quaternion.setFromRotationMatrix(basis(A,B).multiply(basis(a,b).invert()))}})}
 
-function load(done){const t=atob((window.HAND_GLB||[]).join('')),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);
- new THREE.GLTFLoader().parse(u.buffer,'',g=>done(side=>build(g,side)),()=>{})}
+const MODEL='https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0.20/dist/profiles/generic-hand/right.glb';
+function load(done){new THREE.GLTFLoader().load(MODEL,g=>done(side=>build(g,side)),undefined,()=>{})}
 return{load,toon,line}})();
