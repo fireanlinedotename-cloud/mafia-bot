@@ -15,6 +15,7 @@ const SKIN=0xd9a27e,CLOTH=0x35566a,LINE=.0011;
 // модель смотрит пальцами в -Y, ладонью в -X; переводим: пальцы -Z, ладонь -Y, большой -X
 const fix=p=>V3(p.z,p.x,p.y);
 const CHAINS=['thumb','index','middle','ring','pinky'];
+const NAIL={thumb:.0044,index:.0048,middle:.0051,ring:.005,pinky:.0049};
 const names=f=>f==='thumb'?['thumb-metacarpal','thumb-phalanx-proximal','thumb-phalanx-distal','thumb-tip']
  :['metacarpal','phalanx-proximal','phalanx-intermediate','phalanx-distal','tip'].map(n=>f+'-finger-'+n);
 
@@ -51,6 +52,15 @@ function shade(skin,at){
   const k=1+.1*light;col.set([k*(1-.3*dark),k*(1-.38*dark),k*(1-.4*dark)],i*3)}
  g.setAttribute('color',new THREE.BufferAttribute(col,3));skin.geometry=g;skin.material.vertexColors=true}
 
+// ногтевая пластина: скруглённый овал, выгнут поперёк по пальцу, свободный край чуть светлее
+const nailMat=toon(0xffffff);nailMat.vertexColors=true;
+function nail(w,l){const g=new THREE.SphereGeometry(1,28,18),p=g.attributes.position,col=[],base=new THREE.Color(0xd4977e),tip=new THREE.Color(0xe6bba8),c=new THREE.Color();
+ for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const r=Math.hypot(x,z);
+  if(r>1e-6){const cs=Math.abs(x/r),sn=Math.abs(z/r),n=z<0?2.3:2.8,k=Math.pow(Math.pow(cs,n)+Math.pow(sn,n),-1/n);x*=k;z*=k}
+  c.copy(base).lerp(tip,Math.max(0,Math.min(1,(-z-.55)/.2)));col.push(c.r,c.g,c.b);
+  p.setXYZ(i,x*w*(1+.06*Math.min(0,z)),y*.0009-x*x*w*w/.015+.0004,z*l)}
+ g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();return g}
+
 function make(gltf){
  const root=THREE.SkeletonUtils?THREE.SkeletonUtils.clone(gltf.scene):gltf.scene;
  let skin;const bone={};root.traverse(o=>{if(o.isSkinnedMesh)skin=o;bone[o.name]=o});
@@ -68,9 +78,8 @@ function make(gltf){
  root.position.sub(W);turn.add(root);
  const toSrc=v=>V3(v.y,v.z,v.x);                    // обратный перевод
  const hand=new THREE.Group();hand.add(turn);
- const state={},nails={},ups={};
- CHAINS.forEach(f=>{const big=f==='thumb',g=new THREE.SphereGeometry(1,14,10);g.scale(big?.0046:f==='pinky'?.0032:.0038,.0012,big?.0068:.0058);
-  const m=new THREE.Mesh(g,toon(0xd69a80));hand.add(m);nails[f]=m});
+ const state={},nails={},ups={},last={};
+ CHAINS.forEach(f=>{const big=f==='thumb',m=new THREE.Mesh(nail(big?.0041:f==='pinky'?.0031:.0037,big?.0057:.0055),nailMat);hand.add(m);nails[f]=m});
  // dirs: новые направления отрезков пальца; кости двигаются вместе с ними
  function apply(f,dirs){
   const n=names(f),first=f==='thumb'?0:1;let pos=at(n[first]).clone();const pts=[pos.clone()];
@@ -81,11 +90,12 @@ function make(gltf){
    pos=pos.clone().add(d0.applyQuaternion(q));pts.push(pos.clone());
    if(i===n.length-2){bone[n[i+1]].position.copy(toSrc(pos).add(W));bone[n[i+1]].quaternion.copy(qs).multiply(rest[n[i+1]].q)}}
   const a=pts[pts.length-2],b=pts[pts.length-1],d=b.clone().sub(a),d0=at(n[n.length-1]).sub(at(n[n.length-2]));
-  const up0=f==='thumb'?V3(-.75,.66,0):V3(0,1,0);up0.addScaledVector(d0.clone().normalize(),-up0.dot(d0.clone().normalize())).normalize();
+  const up0=f==='thumb'?V3(-.67,.3,.67):V3(0,1,0);up0.addScaledVector(d0.clone().normalize(),-up0.dot(d0.clone().normalize())).normalize();
   const q=Q().setFromUnitVectors(d0.normalize(),d.clone().normalize()),up=up0.applyQuaternion(q),z=d.clone().normalize().negate();
-  nails[f].position.copy(a).addScaledVector(d,.62).addScaledVector(up,f==='thumb'?.007:.0054);
+  // по замерам модели: мякоть кончика заканчивается за суставом tip (s≈1.45), спинка пальца здесь на 4–6 мм от оси
+  nails[f].position.copy(a).addScaledVector(d,.97).addScaledVector(up,NAIL[f]);
   nails[f].quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3().crossVectors(up,z),up,z));
-  state[f]=pts;
+  state[f]=pts;last[f]=Object.assign(last[f]||{},{dirs:dirs.map(v=>v.clone())});
   ups[f]=pts.map((v,i)=>{const s=Math.min(i,pts.length-2),a=at(n[first+s+1]).sub(at(n[first+s])).normalize(),u=V3(0,1,0);u.addScaledVector(a,-u.dot(a)).normalize();return u.applyQuaternion(Q().setFromUnitVectors(a,pts[s+1].clone().sub(pts[s]).normalize()))});
   return pts}
  // сгиб пальца углами (радианы) в трёх суставах, splay: разведение в стороны
@@ -98,7 +108,10 @@ function make(gltf){
   const a=[0,0,0],max=[1.55,1.75,1.3],R=f==='pinky'?.0075:.0088;
   const hit=(pts,j)=>{for(let s=j;s<3;s++)for(let k=1;k<=4;k++)if(sdf(pts[s].clone().lerp(pts[s+1],k/4))<R)return true;return false};
   for(let j=0;j<3;j++)while(a[j]<max[j]){a[j]+=.03;if(hit(apply(f,curlDirs(f,a,splay)),j)){a[j]-=.03;break}}
-  return apply(f,curlDirs(f,a,splay))}
+  last[f]=Object.assign(last[f]||{},{a:a.slice(),splay:splay||0});return apply(f,curlDirs(f,a,splay))}
+ // ручные поправки позы: после wrap к углам и разведению; большому — поворот отрезков (u вокруг X, s вокруг Y)
+ const nudge=(f,d,ds)=>curl(f,last[f].a.map((v,i)=>v+(d[i]||0)),last[f].splay+(ds||0));
+ const nudgeThumb=t=>apply('thumb',last.thumb.dirs.map((v,i)=>v.clone().applyAxisAngle(V3(1,0,0),t[i][0]).applyAxisAngle(V3(0,1,0),t[i][1])));
  const thumb=d=>apply('thumb',d.map(v=>V3(...v)));
  // axis, mid, r: рукоять; палец идёт вдоль неё, прижимаясь к поверхности
  function alongThumb(mid,axis,r){const n=names('thumb');let pos=at(n[0]);const dirs=[];
@@ -107,7 +120,7 @@ function make(gltf){
    const d=on.sub(pos).normalize();if(!i)d.lerp(d0.clone().normalize(),.6).normalize();dirs.push(d);pos.addScaledVector(d,len)}
   return apply('thumb',dirs)}
  const restThumb=()=>names('thumb').slice(0,3).map((n,i)=>at(names('thumb')[i+1]).sub(at(n)));
- return{hand,at,curl,wrap,thumb,alongThumb,restThumb,state}}
+ return{hand,at,curl,wrap,thumb,alongThumb,restThumb,nudge,nudgeThumb,state}}
 
 // готовая рука: кисть + предплечье; side 1 правая, -1 левая (зеркало)
 function build(gltf,side){
