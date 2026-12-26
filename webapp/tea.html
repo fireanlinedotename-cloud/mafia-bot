@@ -54,13 +54,13 @@ body.mg #radio{bottom:auto;top:128px}
 <button id="allow">Пусть пишет</button></div>
 <button id="go" style="width:230px">Войти в сторожку</button>
 <div id="pmsg" style="font-size:13px;opacity:.7;max-width:300px">Без разрешения всё то же самое скажут по рации.</div>
-<a href="/app/lighthouse.html">Глава 1</a></div>
+<a href="/app/lighthouse.html">Глава 1</a><a href="/app/night.html">Сразу к главе 3</a></div>
 <div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fade"></div>
 <div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div>
 <div id="diary" class="page"></div><button id="act"></button><div id="meter"><i></i><b></b></div>
 <div id="bars"><i></i><i></i></div><div id="lids"><i></i><i></i></div><button id="skip">Пропустить ▸▸</button><div id="mgh"></div><button id="hold"></button>
 <div id="wires"><div style="display:block;margin:0">Соедини провода по цвету</div></div>
-<div id="end"><h1>Это ветер</h1><p>Глава 2 пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Глава 3. «Ночная смена» ещё пишется.</p><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
+<div id="end"><h1>Это ветер</h1><p>Глава 2 пройдена.</p><p id="etext" style="max-width:320px"></p><button onclick="location.href='/app/night.html'">Глава 3. «Ночная смена»</button><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
