@@ -173,9 +173,15 @@ Hands.load(build=>{
    const V=[-.2,-1];R1.orient(axis.toArray(),[-.1,.13,-1],[0,-1,0],[V[0],V[1],0]);
    R1.wrap('index',sdf,.04);R1.wrap('middle',sdf,0);R1.wrap('ring',sdf,-.03);R1.wrap('pinky',sdf,-.07);
    R1.alongThumb(mid,axis,rad);
+   // поза, подобранная в «Настройке руки» (радианы, поправки к расчётной)
+   const P={index1:.925,index2:-.09,index3:.01,indexs:-.135,middle1:.27,middle2:-.105,middle3:.415,middles:-.33,ring1:.095,ring2:.025,ring3:.66,rings:-.5,pinky1:.705,pinky2:-.86,pinky3:.485,pinkys:-.5,
+    t0u:-.08,t0s:-.115,t1u:-.08,t1s:-.115,t2u:-.725,t2s:-.51,wx:.4,wy:.015,wz:-1.305,fy:.005,fa:-.225,fb:-.195};
+   ['index','middle','ring','pinky'].forEach(f=>R1.nudge(f,[P[f+1],P[f+2],P[f+3]],P[f+'s']));
+   R1.nudgeThumb([0,1,2].map(i=>[P['t'+i+'u'],P['t'+i+'s']]));
+   R1.hand.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(P.wx,P.wy,P.wz)));
    const torchG=new THREE.Group(),T=(r1,r2,h,c,y)=>{const geo=new THREE.CylinderGeometry(r1,r2,h,28);const m=new THREE.Mesh(geo,Hands.toon(c));m.position.y=y;m.add(new THREE.Mesh(geo,Hands.line(false,.0009)));torchG.add(m)};
    T(rad,rad,.13,0x9c3128,.013);T(.0205,.0205,.014,0x2c3033,-.055);T(.029,.019,.034,0x2c3033,.095);T(.03,.03,.014,0xb9b39a,.119);T(.0245,.0245,.002,0xfff2c0,.127);
-   torchG.position.copy(mid);torchG.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis);R1.hand.add(torchG);
+   torchG.position.copy(mid);torchG.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(P.fa,P.fb,0)));torchG.position.y+=P.fy;R1.hand.add(torchG);
    R1.place([-.128,.04,.04],[.36,-.62,.7]);
  rh.add(R1.group);lantern.children.forEach(c=>c.visible=false);
  const blocks=h=>h.children.filter(c=>c.isMesh),right=blocks(rh),left=blocks(lh);
