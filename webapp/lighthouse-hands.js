@@ -14,6 +14,7 @@ function handsStep(dt,now){
  hands.visible=running&&!cs&&(work||!mg&&['boat','hut','fuses','tower'].includes(stage));
  ladle.visible=boatS;lantern.visible=!boatS&&stage!=='tower'&&!!(T.batt[0]&&T.batt[1]);carry.visible=!!T.jerry;
  const bob=walkingNow?Math.sin(now/110)*.012:Math.sin(now/700)*.004;
+ newHands&&newHands(lantern.visible&&hands.visible);
  rh.position.set(.2,-.27+bob,-.52);lh.position.set(-.2,-.27-bob,-.52);rh.rotation.set(.15,.12,0);
  if(work){ladle.visible=lantern.visible=carry.visible=false;const k=mg.type==='tin'?0:Math.sin(Math.min(1,mg.k)*Math.PI/2);
   const up=mg.type==='hatch'?k*.12:-k*.13;rh.position.set(.09,-.24+up,-.5);lh.position.set(-.09,-.24+(mg.type==='hatch'?up:0),-.5);rh.rotation.x=lh.rotation.x=.3;return}
@@ -22,7 +23,7 @@ function handsStep(dt,now){
   if(anim.type==='scoop'){rh.position.y+=k<.4?-a*.12:a*.16;rh.position.x-=a*.1;rh.rotation.x=k<.4?-a*.9:a*.8;rh.rotation.z=k>.5?-a*1.1:0}
   else{rh.position.z-=a*.22;rh.position.x-=a*.1;rh.position.y+=a*.08}
   if(k>=1)anim=null}}
-let walkingNow=false;
+let walkingNow=false,newHands=null;
 
 // ---------- внутри маяка: винтовая лестница и ламповая
 const stairs=new THREE.Group();stairs.position.set(100,0,0);scene.add(stairs);
@@ -162,3 +163,23 @@ function mgStep(dt){
  else if(mg.type==='match'){mg.k=Math.max(0,mg.k-dt);const g=Math.min(1,mg.t);match.position.set(.35-g*.3,1.2+g*.2,1.1-g*.35+mg.k);
   if(mg.t>0)burner.scale.setScalar(.25+Math.random()*.08),burner.position.set(match.position.x,RY+match.position.y+.04,match.position.z-.115);
   if(mg.t>1.4){stopMg();burner.position.set(0,RY+1.45,0);T.tw=3;lampOn()}}}
+
+// ---------- новая кисть с фонарём; в остальных делах пока прежние руки
+Hands.load(build=>{
+ const R1=build(1);
+   // фонарь держат как молоток: кулак вокруг корпуса, большой палец сверху вдоль него, луч вперёд
+   const axis=new THREE.Vector3(-.76,0,-.65).normalize(),mid=new THREE.Vector3(0,-.031,-.064),rad=.0185;
+   const sdf=p=>{const d=p.clone().sub(mid),t=d.dot(axis);return t<-.05||t>.09?1:d.addScaledVector(axis,-t).length()-rad};
+   const V=[-.2,-1];R1.orient(axis.toArray(),[-.1,.13,-1],[0,-1,0],[V[0],V[1],0]);
+   R1.wrap('index',sdf,.04);R1.wrap('middle',sdf,0);R1.wrap('ring',sdf,-.03);R1.wrap('pinky',sdf,-.07);
+   R1.alongThumb(mid,axis,rad);
+   const torchG=new THREE.Group(),T=(r1,r2,h,c,y)=>{const geo=new THREE.CylinderGeometry(r1,r2,h,28);const m=new THREE.Mesh(geo,Hands.toon(c));m.position.y=y;m.add(new THREE.Mesh(geo,Hands.line(false,.0009)));torchG.add(m)};
+   T(rad,rad,.13,0x9c3128,.013);T(.0205,.0205,.014,0x2c3033,-.055);T(.029,.019,.034,0x2c3033,.095);T(.03,.03,.014,0xb9b39a,.119);T(.0245,.0245,.002,0xfff2c0,.127);
+   torchG.position.copy(mid);torchG.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis);R1.hand.add(torchG);
+   R1.place([-.128,.04,.04],[.36,-.62,.7]);
+ rh.add(R1.group);lantern.children.forEach(c=>c.visible=false);
+ const blocks=h=>h.children.filter(c=>c.isMesh),right=blocks(rh),left=blocks(lh);
+ newHands=torch=>{R1.group.visible=torch;right.forEach(m=>m.visible=!torch);
+  // свободная левая при ходьбе опущена, но канистру всё ещё несёт
+  left.forEach(m=>m.visible=!torch||carry.visible)};
+ newHands(false)});
