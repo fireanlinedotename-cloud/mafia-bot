@@ -14,7 +14,6 @@ function handsStep(dt,now){
  hands.visible=running&&!cs&&(work||!mg&&['boat','hut','fuses','tower'].includes(stage));
  ladle.visible=boatS;lantern.visible=!boatS&&stage!=='tower'&&!!(T.batt[0]&&T.batt[1]);carry.visible=!!T.jerry;
  const bob=walkingNow?Math.sin(now/110)*.012:Math.sin(now/700)*.004;
- newHands&&newHands(lantern.visible&&hands.visible);
  rh.position.set(.2,-.27+bob,-.52);lh.position.set(-.2,-.27-bob,-.52);rh.rotation.set(.15,.12,0);
  if(work){ladle.visible=lantern.visible=carry.visible=false;const k=mg.type==='tin'?0:Math.sin(Math.min(1,mg.k)*Math.PI/2);
   const up=mg.type==='hatch'?k*.12:-k*.13;rh.position.set(.09,-.24+up,-.5);lh.position.set(-.09,-.24+(mg.type==='hatch'?up:0),-.5);rh.rotation.x=lh.rotation.x=.3;return handsDress()}
@@ -39,7 +38,8 @@ function handsDress(){
  lidBar.visible=!!work&&mg.type==='hatch';pull.visible=!!work&&mg.type==='cord';
  const g=work&&{hatch:['grab','grab'],cord:['grab','rest'],tin:['pinch','cup']}[mg.type];
  skinHands(g?g[0]:torch?null:ladle.visible?'ladle':'rest',g?g[1]:carry.visible?'can':torch?null:'rest');
- Hands.fit(cam,hands,rh,lh,work?0:torch?.072:.2,torch?.38:ladle.visible&&cam.aspect>1?.86:.66)}
+ Hands.fit(cam,hands,rh,lh,work?0:torch?.072:.2,torch?.52:.62)
+ newHands&&newHands(torch)} // в мини-играх рука с фонарём прячется вместе с фонарём
 
 // ---------- внутри маяка: винтовая лестница и ламповая
 const stairs=new THREE.Group();stairs.position.set(100,0,0);scene.add(stairs);
@@ -200,7 +200,7 @@ Hands.load(build=>{
    const torchG=new THREE.Group(),T=(r1,r2,h,c,y)=>{const geo=new THREE.CylinderGeometry(r1,r2,h,28);const m=new THREE.Mesh(geo,Hands.toon(c));m.position.y=y;m.add(new THREE.Mesh(geo,Hands.line(false,.0009)));torchG.add(m)};
    T(rad,rad,.13,0x9c3128,.013);T(.0205,.0205,.014,0x2c3033,-.055);T(.029,.019,.034,0x2c3033,.095);T(.03,.03,.014,0xb9b39a,.119);T(.0245,.0245,.002,0xfff2c0,.127);
    torchG.position.copy(mid);torchG.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(P.fa,P.fb,0)));torchG.position.y+=P.fy;R1.hand.add(torchG);
-   R1.place([-.128,.04,.04],[.36,-.62,.7]);
+   R1.place([-.128,.04,.04],[.7,-.55,.45]);
  rh.add(R1.group);lantern.children.forEach(c=>c.visible=false);
  newHands=torch=>{R1.group.visible=torch};
  newHands(false)},()=>oldTorch(true));

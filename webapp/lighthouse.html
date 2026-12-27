@@ -43,6 +43,8 @@ a{color:#9db6c2;font-size:13px}
 #mgh{position:fixed;left:16px;right:16px;top:58px;display:none;text-align:center;text-shadow:0 1px 4px #000;font-size:15px;pointer-events:none;z-index:2}
 #hold{position:fixed;left:50%;bottom:34px;width:180px;margin-left:-90px;height:70px;border-radius:35px;display:none;z-index:3;touch-action:none}#hold:active{background:#24424f}
 body.mg #radio{bottom:auto;top:128px}body.mg.low #radio{top:auto;bottom:12px}
+/* телефон боком: рация в левом верхнем углу, чтобы не закрывать руки */
+@media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 1. Вакансия</div>
 <div class="page" style="font-style:normal;text-align:center"><b>ТРЕБУЕТСЯ СМОТРИТЕЛЬ МАЯКА</b><br><br>Жильё, чай, кот.<br>Опыт не нужен. Лодка за наш счёт.<br><br><i>Спросить Матвеича.</i></div>
@@ -229,8 +231,8 @@ function play(n,vol,pan,loop){
 
 </script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="/app/hands.js?v=5"></script>
-<script src="/app/lighthouse-hands.js?v=5"></script>
+<script src="/app/hands.js?v=6"></script>
+<script src="/app/lighthouse-hands.js?v=6"></script>
 <script>
 // рация: буквы появляются по одной под голос, дальше только по нажатию
 let queue=[],cur=null,typed=0,wait=0,note=null;
@@ -507,7 +509,7 @@ function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.mi
   }
   const w=what();$('act').style.display=w&&!cs&&!mg?'block':'none';$('act').textContent=w;
   // в лодке на узком экране кнопка выше, чтобы не лежала на левой руке
-  $('act').style.bottom=(cur&&!note?$('radio').offsetHeight+46:34)+(stage==='boat'&&innerHeight>innerWidth?110:0)+'px';
+  $('act').style.bottom=(cur&&!note&&!(innerWidth>innerHeight&&innerHeight<=520)?$('radio').offsetHeight+46:34)+(stage==='boat'&&innerHeight>innerWidth?110:0)+'px';
   $('hud').textContent=cs||mg?'':goal();
   const trail=stage==='fuses'&&T.chair&&!S.f[2];$('lamp2').style.display=trail&&!cs&&!mg?'block':'none';
   $('lamp2').style.bottom=$('act').style.bottom;
