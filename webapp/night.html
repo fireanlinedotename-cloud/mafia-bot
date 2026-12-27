@@ -54,6 +54,8 @@ body.scope:after{content:"";position:fixed;inset:0;pointer-events:none;backgroun
 body.scope:before{content:"+";position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#f3d68a88;font-size:28px;pointer-events:none;z-index:1}
 body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 #side{position:fixed;left:0;right:0;bottom:18%;text-align:center;color:#f3d68a;z-index:3;pointer-events:none}
+/* телефон боком: рация в левом верхнем углу, чтобы не закрывать руки */
+@media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 3. Ночная смена</div>
 <div class="page" style="font-style:normal">Чай выпит. Матвеич ушёл спать, рация осталась. До шести утра маяк твой.</div>
@@ -66,7 +68,7 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 <div id="end"><h1 id="etitle"></h1><p>Глава 3 пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Глава 4. «Причал» ещё пишется.</p><button id="again">Отстоять смену ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="/app/hands.js?v=5"></script>
+<script src="/app/hands.js?v=6"></script>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
@@ -429,7 +431,7 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
   const busy=mg||cs||T.wait||T.end;
   cur_=busy?null:nearest();$('act').style.display=cur_?'block':'none';if(cur_)$('act').textContent=cur_[2];
   $('act2').style.display=cur_&&T.step==='dawn'?'block':'none';
-  $('act').style.bottom=$('act2').style.bottom=(cur&&!note?$('radio').offsetHeight+46:34)+'px';
+  $('act').style.bottom=$('act2').style.bottom=(cur&&!note&&!(innerWidth>innerHeight&&innerHeight<=520)?$('radio').offsetHeight+46:34)+'px';
   $('hud').textContent=mg||cs||T.end?'':HOUR[T.step]+' · '+GOAL[T.step];
   let t=null,best=1e9;if(!busy)for(const p of places()){const k=Math.hypot(p[0][0]-x,p[0][1]-z);if(k<best){best=k;t=p}}
   $('arrow').style.display=t&&!cur_?'block':'none';
