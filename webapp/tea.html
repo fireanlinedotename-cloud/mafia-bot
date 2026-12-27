@@ -61,6 +61,9 @@ body.mg #radio{bottom:auto;top:128px}
 <div id="bars"><i></i><i></i></div><div id="lids"><i></i><i></i></div><button id="skip">Пропустить ▸▸</button><div id="mgh"></div><button id="hold"></button>
 <div id="wires"><div style="display:block;margin:0">Соедини провода по цвету</div></div>
 <div id="end"><h1>Это ветер</h1><p>Глава 2 пройдена.</p><p id="etext" style="max-width:320px"></p><button onclick="location.href='/app/night.html'">Глава 3. «Ночная смена»</button><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="/app/hands.js?v=4"></script>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
@@ -152,9 +155,10 @@ const hands=new THREE.Group();cam.add(hands);
 function hand2(side){const g=new THREE.Group(),SK=0xc79a7e;box(.09,.045,.12,SK,0,0,0,g,0x2a1810);for(let i=0;i<4;i++)box(.018,.025,.07,SK,-.033+i*.022,.004,-.088,g,0x2a1810);box(.025,.025,.07,SK,-side*.06,0,-.02,g,0x2a1810).rotation.y=side*.6;
  const sl=cyl(.055,.075,.34,0x35566a,0,-.005,.22,g);sl.rotation.x=Math.PI/2;g.position.set(side*.2,-.27,-.52);g.rotation.set(.15,side*.12,0);hands.add(g);return g}
 const rh=hand2(1),lh=hand2(-1);
-const hammer=new THREE.Group();cyl(.012,.012,.24,0x8a6a45,0,0,0,hammer);box(.11,.05,.05,0x55595c,0,.12,0,hammer);hammer.position.set(0,.09,-.06);hammer.visible=false;rh.add(hammer);
-const held=new THREE.Group();cyl(.07,.09,.11,0xb9c0c4,0,0,0,held);mesh(new THREE.TorusGeometry(.06,.009,8,16,Math.PI),0x23282b,0,.055,0,0,held);held.position.set(-.02,-.06,-.1);held.visible=false;rh.add(held);
+const hammer=new THREE.Group();cyl(.017,.017,.24,0x8a6a45,0,0,0,hammer);box(.11,.05,.05,0x55595c,0,.12,0,hammer);hammer.position.set(0,.09,-.071);hammer.rotation.x=-.25;hammer.visible=false;rh.add(hammer);
+const held=new THREE.Group();cyl(.07,.09,.11,0xb9c0c4,0,0,0,held);mesh(new THREE.TorusGeometry(.06,.012,10,24,Math.PI),0x23282b,0,.055,0,0,held);held.position.set(-.02,-.06,-.1);held.visible=false;rh.add(held);
 let anim=null;const hands_=(type,d)=>{anim={type,t:0,d:d||.45}};
+const skinHands=Hands.dress(rh,lh,['r:rest','l:rest','r:kettle','r:hammer']);
 
 // сосуды в разрезе: видно, как набирается вода и чай
 function vessel(px,py,pz,r,h,c,face){const g=group(px,py,pz);
@@ -488,6 +492,7 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  if(anim){anim.t+=dt;const k=anim.t/anim.d,a=Math.sin(Math.min(1,k)*Math.PI);
   if(anim.type==='hit'){rh.position.y+=k<.5?a*.14:0;rh.position.z-=k>.5?a*.14:0;rh.rotation.x=k<.5?a*.9:-a*.5}else{rh.position.z-=a*.22;rh.position.x-=a*.1;rh.position.y+=a*.08}
   if(k>=1)anim=null}
+ skinHands(held.visible?'kettle':hammer.visible?'hammer':'rest','rest');Hands.fit(cam,hands,rh,lh,.2,.66);
  // чайник: пустой у плиты, в руках, на огне
  kettle.visible=!(T.has&&!T.put);kettle.position.x=pan.visible?-4.62:-4.3;if(T.lit&&(T.step==='radio'||T.step==='window'))kettle.position.x=-4.3+Math.sin(now/40)*.006;
  ring.material.emissive.setHex(T.lit&&['radio','food','window'].includes(T.step)?0xa02a08:0);
