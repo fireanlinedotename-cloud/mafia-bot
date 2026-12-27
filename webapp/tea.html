@@ -37,6 +37,8 @@ a{color:#9db6c2;font-size:13px}
 #lamp2{position:fixed;left:20px;bottom:34px;width:84px;height:84px;border-radius:50%;display:none;z-index:2;font-size:13px}
 #meter{position:fixed;left:50%;top:96px;width:240px;margin-left:-120px;height:16px;border:1px solid #6d7f86;border-radius:8px;background:#0b1418;display:none;overflow:hidden;z-index:2;pointer-events:none}
 #meter i,#meter b{position:absolute;top:0;bottom:0;left:0}#meter i{background:#2f7a4c}#meter b{background:#f3d68a}
+/* телефон боком: рация в левом верхнем углу, чтобы не закрывать руки */
+@media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
 </style>
 <style>
 #wires{position:fixed;left:50%;top:50%;transform:translate(-50%,-60%);width:260px;display:none;z-index:4;padding:14px;background:#161b1a;border:1px solid #4a5650;border-radius:14px;text-align:center}
@@ -63,7 +65,7 @@ body.mg #radio{bottom:auto;top:128px}
 <div id="end"><h1>Это ветер</h1><p>Глава 2 пройдена.</p><p id="etext" style="max-width:320px"></p><button onclick="location.href='/app/night.html'">Глава 3. «Ночная смена»</button><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="/app/hands.js?v=5"></script>
+<script src="/app/hands.js?v=6"></script>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
@@ -478,7 +480,7 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
   if(s==='end'&&!cs&&!cur&&!queue.length&&!note){T.end+=dt;if(T.end>2){stage='end';send('evening').then(()=>{});
     $('etext').textContent=(choice==='no'?'Ты сказал, что тебя не особо ждут. Матвеич это запомнил.':'Матвеич запомнил всё, что ты сказал за чаем.')+(mail.on?' Вечером он напишет.':'');$('end').style.display='flex'}}
   const w=what();$('act').style.display=w&&!sit&&!mg&&!cs&&$('wires').style.display!=='block'?'block':'none';$('act').textContent=w;
-  $('act').style.bottom=(cur&&!note?$('radio').offsetHeight+46:34)+'px';
+  $('act').style.bottom=(cur&&!note&&!(innerWidth>innerHeight&&innerHeight<=520)?$('radio').offsetHeight+46:34)+'px';
   $('hud').textContent=mg||cs?'':goal();
   const t=mg||cs?null:target();$('arrow').style.display=t?'block':'none';
   if(t){const [p,name]=t,dx=p[0]-x,dz=p[1]-z;$('arrow').firstChild.style.transform='rotate('+Math.atan2(Math.cos(yaw)*dx-Math.sin(yaw)*dz,-Math.sin(yaw)*dx-Math.cos(yaw)*dz)+'rad)';$('arrow').lastChild.textContent=name}
