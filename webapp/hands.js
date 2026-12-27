@@ -119,8 +119,23 @@ function make(gltf){
    const rel=want.clone().sub(mid),t=rel.dot(axis),out=rel.addScaledVector(axis,-t).normalize(),on=mid.clone().addScaledVector(axis,t).addScaledVector(out,r+(i?.0085:.015));
    const d=on.sub(pos).normalize();if(!i)d.lerp(d0.clone().normalize(),.6).normalize();dirs.push(d);pos.addScaledVector(d,len)}
   return apply('thumb',dirs)}
+ // большой палец обхватывает рукоять навстречу остальным: подбираем повороты трёх отрезков так, чтобы кончик лёг
+ // на среднюю фалангу указательного, суставы прижались к рукояти и ни один отрезок не прошёл сквозь неё
+ function wrapThumb(mid,axis,r){const n=names('thumb'),base=at(n[0]),seg=[0,1,2].map(i=>at(n[i+1]).sub(at(n[i])));
+  const rad=p=>{const d=p.clone().sub(mid);return d.addScaledVector(axis,-d.dot(axis))};
+  const ix=state.index,m=ix[2].clone().lerp(ix[3],.3),target=m.clone().addScaledVector(rad(m).normalize(),.013).addScaledVector(axis,.006);
+  const dir=(i,a,b)=>seg[i].clone().normalize().applyAxisAngle(V3(1,0,0),a).applyAxisAngle(V3(0,1,0),b);
+  const cost=v=>{let p=base.clone(),c=0,prev=null;
+   for(let i=0;i<3;i++){const d=dir(i,v[i*2],v[i*2+1]),q=p.clone().addScaledVector(d,seg[i].length());
+    for(let k=1;k<=4;k++){const x=rad(p.clone().lerp(q,k/4)).length(),min=r+(i?.0085:.012);if(x<min&&(i||k>2))c+=(min-x)*(min-x)*30}
+    if(i)c+=Math.max(0,d.angleTo(prev)-.9)**2*.002;else c+=d.angleTo(seg[0])**2*.00012;
+    if(i===2)c+=q.distanceToSquared(target)*3;else c+=Math.max(0,rad(q).length()-r-.013)**2*(i?2:.6);prev=d;p=q}
+   return c};
+  let best=[0,0,0,0,0,0],bc=cost(best),seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647-.5;
+  for(let it=0;it<6000;it++){const s=it<2000?1.6:it<4500?.5:.12,v=best.map(x=>Math.max(-2.2,Math.min(2.2,x+(rnd()<.2?rnd()*s:0)))),c=cost(v);if(c<bc){bc=c;best=v}}
+  return apply('thumb',[0,1,2].map(i=>dir(i,best[i*2],best[i*2+1])))}
  const restThumb=()=>names('thumb').slice(0,3).map((n,i)=>at(names('thumb')[i+1]).sub(at(n)));
- return{hand,at,curl,wrap,thumb,alongThumb,restThumb,nudge,nudgeThumb,state}}
+ return{hand,at,curl,wrap,thumb,alongThumb,wrapThumb,restThumb,nudge,nudgeThumb,state}}
 
 // готовая рука: кисть + предплечье; side 1 правая, -1 левая (зеркало)
 function build(gltf,side){
@@ -137,5 +152,56 @@ function build(gltf,side){
    k.hand.quaternion.setFromRotationMatrix(basis(A,B).multiply(basis(a,b).invert()))}})}
 
 const MODEL='https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0.20/dist/profiles/generic-hand/right.glb';
-function load(done){new THREE.GLTFLoader().load(MODEL,g=>done(side=>build(g,side)),undefined,()=>{})}
-return{load,toon,line}})();
+function load(done){if(!THREE.GLTFLoader||!THREE.SkeletonUtils)return; // без библиотек остаются простые руки, игра не падает
+ new THREE.GLTFLoader().load(MODEL,g=>done(side=>build(g,side)),undefined,()=>{})}
+// хваты: как согнуть кисть и где она относительно группы руки (в группе лежат и сами предметы)
+const E=[.36,-.62,.7];
+function relaxed(h){[['index',.2],['middle',.28],['ring',.36],['pinky',.44]].forEach(([f,a],i)=>h.curl(f,[a,a*1.4,a],[.07,.02,-.04,-.1][i]));
+ h.thumb(h.restThumb().map(v=>v.toArray()))}
+// кулак вокруг рукояти: ось поперёк ладони
+function fist(h,r){const axis=V3(-1,0,0),mid=V3(0,-.031,-.064);
+ const sdf=p=>{const d=p.clone().sub(mid);return d.addScaledVector(axis,-d.dot(axis)).length()-r};
+ ['index','middle','ring','pinky'].forEach((f,i)=>h.wrap(f,sdf,[.03,0,-.02,-.05][i]));h.wrapThumb(mid,axis,r)}
+// thumbDir: куда в игре смотрит конец рукояти со стороны большого пальца, palm: куда смотрит ладонь, at: точка хвата
+function hold(h,r,thumbDir,palm,at,elbow){fist(h,r);h.orient([-1,0,0],thumbDir,[0,-1,0],palm);
+ const m=V3(0,-.031,-.064).applyQuaternion(h.hand.quaternion);m.x*=h.mirror.scale.x;h.place([at[0]-m.x,at[1]-m.y,at[2]-m.z],elbow)}
+const POSES={
+ rest:(h,s)=>{relaxed(h);h.hand.rotation.set(.05,.04,-.42);h.place([0,0,.03],[E[0]*s,E[1],E[2]])},
+ rag:(h,s)=>{['index','middle','ring','pinky'].forEach((f,i)=>h.curl(f,[.02,.06,.05],[.07,.02,-.04,-.1][i]));h.thumb(h.restThumb().map(v=>v.toArray()));
+  h.hand.rotation.set(-.02,.04,-.04);h.place([0,0,.02],[E[0]*s,E[1],E[2]])},
+ // черпак держат наискось: рукоять поперёк предплечья, иначе кисть ломается в запястье
+ // мини-игры: кулак на ручке, щепоть за кольцо, ладонь-«стаканчик», ладони на крышке
+ grab:(h,s)=>hold(h,.013,[-1,0,0],[0,-1,0],[0,0,-.06],[E[0]*s,E[1],E[2]]),
+ pinch:(h,s)=>{h.curl('index',[.55,.75,.45],.05);['middle','ring','pinky'].forEach((f,i)=>h.curl(f,[1.05+i*.1,1.3,.8],-.02*i));h.wrapThumb(V3(-.03,-.045,-.09),V3(-1,0,0),.002);
+  h.hand.rotation.set(-.1,.12,-.35);h.place([0,0,0],[E[0]*s,E[1],E[2]])},
+ cup:(h,s)=>{['index','middle','ring','pinky'].forEach((f,i)=>h.curl(f,[.45+i*.06,.6,.4],[.03,0,-.02,-.05][i]));h.wrapThumb(V3(0,-.05,-.06),V3(0,1,0),.026);
+  h.hand.rotation.set(0,.25,-1.25);h.place([0,0,.01],[E[0]*s,E[1],E[2]])},
+ press:(h,s)=>{['index','middle','ring','pinky'].forEach((f,i)=>h.curl(f,[-.05,.08,.06],[.1,.03,-.05,-.13][i]));h.thumb(h.restThumb().map(v=>v.toArray()));
+  h.hand.rotation.set(.12,.06,-.04);h.place([0,0,.02],[E[0]*s,E[1],E[2]])},
+ ladle:(h,s)=>hold(h,.016,[-.9,0,-.43],[-.25,-.97,0],[0,.05,-.08],[.9,-.45,.1]),
+ hammer:(h,s)=>hold(h,.017,[0,.97,-.25],[-1,0,0],[0,.045,-.06],E),
+ kettle:(h,s)=>hold(h,.012,[-1,0,0],[0,-1,0],[-.02,.055,-.1],[.5,-.55,.65]),
+ // конец рукояти со стороны большого пальца один и тот же для обеих рук: зеркало само развернёт его внутрь
+ can:(h,s)=>hold(h,.015,[-1,0,0],[0,-1,0],[0,.045,-.06],[E[0]*s,E[1],E[2]])};
+
+// заменяет кисти-бруски моделью. Возвращает pose(rh, lh): имя хвата для каждой руки или null, чтобы спрятать
+function dress(rh,lh,warm){const blocks=[rh,lh].map(g=>g.children.filter(c=>c.isMesh)),made=[{},{}];let build=null;
+ const get=(i,name)=>{if(!made[i][name]){const h=build(i?-1:1);POSES[name](h,i?-1:1);h.group.visible=false;(i?lh:rh).add(h.group);made[i][name]=h}return made[i][name]};
+ // warm: ['r:hammer','l:rest',...] — собираем по одному в паузах, пока игрок читает меню
+ load(b=>{build=b;const q=(warm||[]).slice(),step=()=>{if(!q.length)return;const [side,name]=q.shift().split(':');get(side==='l'?1:0,name);setTimeout(step,120)};setTimeout(step,200)});
+ return(right,left)=>{if(!build)return;
+  [right,left].forEach((name,i)=>{blocks[i].forEach(m=>m.visible=false);
+   if(name&&POSES[name])get(i,name);
+   for(const n in made[i])made[i][n].group.visible=n===name})}}
+
+// подгонка под экран: в портрете руки не уезжают за края, под рацией поднимаются над ней
+let lift=0;
+function fit(cam,hands,rh,lh,visualX,share){
+ if(share&&cam.aspect>1)share=Math.max(share,.68); // в горизонтальном экране руки по бокам от рации
+ const d=.52,halfH=d*Math.tan(cam.fov*Math.PI/360),halfW=halfH*cam.aspect,el=document.getElementById('radio');
+ if(visualX){const dx=share*halfW-visualX;rh.position.x+=dx;lh.position.x-=dx}
+ let want=0;
+ if(el&&el.style.display!=='none'){const r=el.getBoundingClientRect(),H=innerHeight,sx=innerWidth/2*(1+(share||.5)*.8);
+  if(r.height&&r.bottom>H*.75&&r.right>sx){const top=1-2*r.top/H;want=Math.max(0,(Math.min(-.25,top+.16)+.72)*halfH)}}
+ lift+=(want-lift)*.18;hands.position.y=lift}
+return{load,toon,line,dress,fit}})();

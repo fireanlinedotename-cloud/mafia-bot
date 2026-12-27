@@ -228,8 +228,9 @@ function play(n,vol,pan,loop){
  src.connect(g);out.connect(ac.destination);src.start();return g}
 
 </script>
-<script src="/app/hands.js?v=3"></script>
-<script src="/app/lighthouse-hands.js?v=3"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="/app/hands.js?v=4"></script>
+<script src="/app/lighthouse-hands.js?v=4"></script>
 <script>
 // рация: буквы появляются по одной под голос, дальше только по нажатию
 let queue=[],cur=null,typed=0,wait=0,note=null;
@@ -505,10 +506,13 @@ function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.mi
    if(stage==='fuses'){hostStep(dt);tasks(dt);if(S.gen&&near(x,z,TOWER,5))enterTower()}
   }
   const w=what();$('act').style.display=w&&!cs&&!mg?'block':'none';$('act').textContent=w;
-  $('act').style.bottom=(cur&&!note?$('radio').offsetHeight+46:34)+'px';
+  // в лодке на узком экране кнопка выше, чтобы не лежала на левой руке
+  $('act').style.bottom=(cur&&!note?$('radio').offsetHeight+46:34)+(stage==='boat'&&innerHeight>innerWidth?110:0)+'px';
   $('hud').textContent=cs||mg?'':goal();
   const trail=stage==='fuses'&&T.chair&&!S.f[2];$('lamp2').style.display=trail&&!cs&&!mg?'block':'none';
   $('lamp2').style.bottom=$('act').style.bottom;
+  // в лодке кнопка слева, чтобы не закрывать руку с черпаком
+  $('act').style.left=stage==='boat'?'20px':'auto';$('act').style.right=stage==='boat'?'auto':'20px';
   const mt=$('meter');if(!mg){mt.style.display=stage==='aim'?'block':'none';
   mt.children[0].style.cssText=stage==='aim'?'width:'+Math.min(100,T.aim*20)+'%':'left:38%;width:24%';
   mt.children[1].style.cssText='width:0'}

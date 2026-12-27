@@ -5,8 +5,8 @@ function hand2(side){const g=new THREE.Group(),SK=0xc79a7e,E=0x2a1810;box(.09,.0
  cyl(.055,.075,.34,0x35566a,0,-.005,.22,g).rotation.x=Math.PI/2;g.position.set(side*.2,-.27,-.52);hands.add(g);return g}
 const rh=hand2(1),lh=hand2(-1);
 const lantern=new THREE.Group();cyl(.028,.028,.2,0x8a2f25,0,0,0,lantern).rotation.x=Math.PI/2;cyl(.045,.032,.05,0xd8d0b0,0,0,-.12,lantern).rotation.x=Math.PI/2;lantern.position.set(0,.045,-.07);rh.add(lantern);
-const ladle=new THREE.Group();cyl(.075,.055,.07,0x8a8f92,0,0,-.13,ladle);cyl(.012,.012,.16,0x55595c,0,.01,0,ladle).rotation.x=Math.PI/2;ladle.position.set(0,.04,-.05);rh.add(ladle);
-const carry=new THREE.Group();box(.16,.2,.09,0x9c2f22,0,0,0,carry,0x2a0804);box(.09,.025,.03,0x23282b,0,.115,0,carry);carry.position.set(0,-.07,-.06);lh.add(carry);
+const ladle=new THREE.Group();cyl(.075,.055,.07,0x8a8f92,0,0,-.13,ladle);cyl(.016,.016,.16,0x55595c,0,.01,0,ladle).rotation.x=Math.PI/2;ladle.position.set(0,.04,-.08);ladle.rotation.y=1.13;rh.add(ladle);
+const carry=new THREE.Group();box(.16,.2,.09,0x9c2f22,0,0,0,carry,0x2a0804);cyl(.015,.015,.11,0x23282b,0,.115,0,carry).rotation.z=Math.PI/2;[-.05,.05].forEach(e=>box(.014,.04,.028,0x23282b,e,.095,0,carry));carry.position.set(0,-.07,-.06);lh.add(carry);
 let anim=null;const hands_=(type,d)=>{anim={type,t:0,d:d||.45}};
 function handsStep(dt,now){
  const boatS=stage==='boat';
@@ -17,13 +17,29 @@ function handsStep(dt,now){
  newHands&&newHands(lantern.visible&&hands.visible);
  rh.position.set(.2,-.27+bob,-.52);lh.position.set(-.2,-.27-bob,-.52);rh.rotation.set(.15,.12,0);
  if(work){ladle.visible=lantern.visible=carry.visible=false;const k=mg.type==='tin'?0:Math.sin(Math.min(1,mg.k)*Math.PI/2);
-  const up=mg.type==='hatch'?k*.12:-k*.13;rh.position.set(.09,-.24+up,-.5);lh.position.set(-.09,-.24+(mg.type==='hatch'?up:0),-.5);rh.rotation.x=lh.rotation.x=.3;return}
+  const up=mg.type==='hatch'?k*.12:-k*.13;rh.position.set(.09,-.24+up,-.5);lh.position.set(-.09,-.24+(mg.type==='hatch'?up:0),-.5);rh.rotation.x=lh.rotation.x=.3;return handsDress()}
  lh.rotation.x=0;
  if(anim){anim.t+=dt;const k=anim.t/anim.d,a=Math.sin(Math.min(1,k)*Math.PI);
   if(anim.type==='scoop'){rh.position.y+=k<.4?-a*.12:a*.16;rh.position.x-=a*.1;rh.rotation.x=k<.4?-a*.9:a*.8;rh.rotation.z=k>.5?-a*1.1:0}
   else{rh.position.z-=a*.22;rh.position.x-=a*.1;rh.position.y+=a*.08}
-  if(k>=1)anim=null}}
+  if(k>=1)anim=null}
+ handsDress()}
 let walkingNow=false,newHands=null;
+const skinHands=Hands.dress(rh,lh,['r:rest','l:rest','r:ladle','l:can','r:grab','l:grab','r:pinch','l:cup']);
+// за что держатся кулаки в мини-играх: скоба крышки и рукоятка пускового шнура
+const bar=(r,len,c,x,y,z,p)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,12),Hands.toon(c));m.position.set(x,y,z);p.add(m);return m};
+const lidBar=new THREE.Group();bar(.012,.27,0x6a7074,-.09,0,-.06,lidBar).rotation.z=Math.PI/2;
+for(const e of [-.225,.045]){bar(.01,.13,0x4a5054,e,-.01,-.12,lidBar).rotation.x=Math.PI/2-.15}rh.add(lidBar);
+const pull=new THREE.Group();bar(.013,.11,0x8a2f25,0,0,-.06,pull).rotation.z=Math.PI/2;
+const cordLine=bar(.0035,1,0x1c1c1c,0,0,0,pull);{const a=new THREE.Vector3(0,0,-.072),b=new THREE.Vector3(-.09,-.16,-.42),d=b.clone().sub(a);
+ cordLine.scale.y=d.length();cordLine.position.copy(a).addScaledVector(d,.5);cordLine.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize())}rh.add(pull);
+// вызывается после handsStep: выбираем хват и подгоняем под экран
+function handsDress(){
+ const torch=!!newHands&&lantern.visible&&hands.visible,work=mg&&['hatch','cord','tin'].includes(mg.type);
+ lidBar.visible=!!work&&mg.type==='hatch';pull.visible=!!work&&mg.type==='cord';
+ const g=work&&{hatch:['grab','grab'],cord:['grab','rest'],tin:['pinch','cup']}[mg.type];
+ skinHands(g?g[0]:torch?null:ladle.visible?'ladle':'rest',g?g[1]:carry.visible?'can':torch?null:'rest');
+ Hands.fit(cam,hands,rh,lh,work?0:torch?.072:.2,torch?.38:ladle.visible&&cam.aspect>1?.86:.66)}
 
 // ---------- внутри маяка: винтовая лестница и ламповая
 const stairs=new THREE.Group();stairs.position.set(100,0,0);scene.add(stairs);
@@ -184,8 +200,5 @@ Hands.load(build=>{
    torchG.position.copy(mid);torchG.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(P.fa,P.fb,0)));torchG.position.y+=P.fy;R1.hand.add(torchG);
    R1.place([-.128,.04,.04],[.36,-.62,.7]);
  rh.add(R1.group);lantern.children.forEach(c=>c.visible=false);
- const blocks=h=>h.children.filter(c=>c.isMesh),right=blocks(rh),left=blocks(lh);
- newHands=torch=>{R1.group.visible=torch;right.forEach(m=>m.visible=!torch);
-  // свободная левая при ходьбе опущена, но канистру всё ещё несёт
-  left.forEach(m=>m.visible=!torch||carry.visible)};
+ newHands=torch=>{R1.group.visible=torch};
  newHands(false)});
