@@ -180,7 +180,9 @@ function mgStep(dt){
   if(mg.t>0)burner.scale.setScalar(.25+Math.random()*.08),burner.position.set(match.position.x,RY+match.position.y+.04,match.position.z-.115);
   if(mg.t>1.4){stopMg();burner.position.set(0,RY+1.45,0);T.tw=3;lampOn()}}}
 
-// ---------- новая кисть с фонарём; в остальных делах пока прежние руки
+// ---------- новая кисть с фонарём
+// старый фонарь тоже не мелькает, пока качается модель
+const oldTorch=v=>lantern.children.forEach(c=>c.visible=v);if(Hands.canLoad())oldTorch(false);
 Hands.load(build=>{
  const R1=build(1);
    // фонарь держат как молоток: кулак вокруг корпуса, большой палец сверху вдоль него, луч вперёд
@@ -201,4 +203,4 @@ Hands.load(build=>{
    R1.place([-.128,.04,.04],[.36,-.62,.7]);
  rh.add(R1.group);lantern.children.forEach(c=>c.visible=false);
  newHands=torch=>{R1.group.visible=torch};
- newHands(false)});
+ newHands(false)},()=>oldTorch(true));
