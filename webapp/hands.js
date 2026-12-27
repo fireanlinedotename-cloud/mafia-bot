@@ -162,7 +162,7 @@ function load(done,fail){if(!canLoad())return;
  new THREE.GLTFLoader().load(MODEL,g=>{model=g;waiting.splice(0).forEach(w=>w[0]())},undefined,
   ()=>{failed=true;waiting.splice(0).forEach(w=>w[1]&&w[1]())})}
 // хваты: как согнуть кисть и где она относительно группы руки (в группе лежат и сами предметы)
-const E=[.36,-.62,.7];
+const E=[.7,-.55,.45]; // локоть вниз и в сторону: предплечья идут из нижних углов
 function relaxed(h){[['index',.2],['middle',.28],['ring',.36],['pinky',.44]].forEach(([f,a],i)=>h.curl(f,[a,a*1.4,a],[.07,.02,-.04,-.1][i]));
  h.thumb(h.restThumb().map(v=>v.toArray()))}
 // кулак вокруг рукояти: ось поперёк ладони
@@ -206,11 +206,12 @@ function dress(rh,lh,warm){const blocks=[rh,lh].map(g=>g.children.filter(c=>c.is
 // подгонка под экран: в портрете руки не уезжают за края, под рацией поднимаются над ней
 let lift=0;
 function fit(cam,hands,rh,lh,visualX,share){
- if(share&&cam.aspect>1)share=Math.max(share,.68); // в горизонтальном экране руки по бокам от рации
  const d=.52,halfH=d*Math.tan(cam.fov*Math.PI/360),halfW=halfH*cam.aspect,el=document.getElementById('radio');
- if(visualX){const dx=share*halfW-visualX;rh.position.x+=dx;lh.position.x-=dx}
+ // в горизонтальном экране расстояние считаем от высоты, иначе руки уезжают к краям
+ const want_x=cam.aspect>1?halfH*.8:share*halfW;share=want_x/halfW;
+ if(visualX){const dx=want_x-visualX;rh.position.x+=dx;lh.position.x-=dx}
  let want=0;
  if(el&&el.style.display!=='none'){const r=el.getBoundingClientRect(),H=innerHeight,sx=innerWidth/2*(1+(share||.5)*.8);
   if(r.height&&r.bottom>H*.75&&r.right>sx){const top=1-2*r.top/H;want=Math.max(0,(Math.min(-.25,top+.16)+.72)*halfH)}}
- lift+=(want-lift)*.18;hands.position.y=lift}
+ lift+=(want-lift)*.18;hands.position.y=lift+.025}
 return{load,canLoad,toon,line,dress,fit}})();
