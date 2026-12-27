@@ -152,8 +152,15 @@ function build(gltf,side){
    k.hand.quaternion.setFromRotationMatrix(basis(A,B).multiply(basis(a,b).invert()))}})}
 
 const MODEL='https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0.20/dist/profiles/generic-hand/right.glb';
-function load(done){if(!THREE.GLTFLoader||!THREE.SkeletonUtils)return; // без библиотек остаются простые руки, игра не падает
- new THREE.GLTFLoader().load(MODEL,g=>done(side=>build(g,side)),undefined,()=>{})}
+let model=null,failed=false;const waiting=[];
+const canLoad=()=>!!(THREE.GLTFLoader&&THREE.SkeletonUtils); // без библиотек остаются простые руки, игра не падает
+// модель качается один раз; fail зовётся, если не скачалась: тогда надо вернуть простые руки
+function load(done,fail){if(!canLoad())return;
+ const give=()=>done(side=>build(model,side));
+ if(model)return void give();if(failed)return void(fail&&fail());
+ if(waiting.push([give,fail])>1)return;
+ new THREE.GLTFLoader().load(MODEL,g=>{model=g;waiting.splice(0).forEach(w=>w[0]())},undefined,
+  ()=>{failed=true;waiting.splice(0).forEach(w=>w[1]&&w[1]())})}
 // хваты: как согнуть кисть и где она относительно группы руки (в группе лежат и сами предметы)
 const E=[.36,-.62,.7];
 function relaxed(h){[['index',.2],['middle',.28],['ring',.36],['pinky',.44]].forEach(([f,a],i)=>h.curl(f,[a,a*1.4,a],[.07,.02,-.04,-.1][i]));
@@ -186,9 +193,11 @@ const POSES={
 
 // заменяет кисти-бруски моделью. Возвращает pose(rh, lh): имя хвата для каждой руки или null, чтобы спрятать
 function dress(rh,lh,warm){const blocks=[rh,lh].map(g=>g.children.filter(c=>c.isMesh)),made=[{},{}];let build=null;
+ // пока модель качается, бруски не показываем: вернём, только если она не пришла
+ const show=v=>blocks.forEach(a=>a.forEach(m=>m.visible=v));if(canLoad())show(false);
  const get=(i,name)=>{if(!made[i][name]){const h=build(i?-1:1);POSES[name](h,i?-1:1);h.group.visible=false;(i?lh:rh).add(h.group);made[i][name]=h}return made[i][name]};
  // warm: ['r:hammer','l:rest',...] — собираем по одному в паузах, пока игрок читает меню
- load(b=>{build=b;const q=(warm||[]).slice(),step=()=>{if(!q.length)return;const [side,name]=q.shift().split(':');get(side==='l'?1:0,name);setTimeout(step,120)};setTimeout(step,200)});
+ load(b=>{build=b;const q=(warm||[]).slice(),step=()=>{if(!q.length)return;const [side,name]=q.shift().split(':');get(side==='l'?1:0,name);setTimeout(step,120)};setTimeout(step,200)},()=>show(true));
  return(right,left)=>{if(!build)return;
   [right,left].forEach((name,i)=>{blocks[i].forEach(m=>m.visible=false);
    if(name&&POSES[name])get(i,name);
@@ -204,4 +213,4 @@ function fit(cam,hands,rh,lh,visualX,share){
  if(el&&el.style.display!=='none'){const r=el.getBoundingClientRect(),H=innerHeight,sx=innerWidth/2*(1+(share||.5)*.8);
   if(r.height&&r.bottom>H*.75&&r.right>sx){const top=1-2*r.top/H;want=Math.max(0,(Math.min(-.25,top+.16)+.72)*halfH)}}
  lift+=(want-lift)*.18;hands.position.y=lift}
-return{load,toon,line,dress,fit}})();
+return{load,canLoad,toon,line,dress,fit}})();
