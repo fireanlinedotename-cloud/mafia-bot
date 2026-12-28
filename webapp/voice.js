@@ -94,9 +94,9 @@ const LINES={
  'Я в журнал переписал. Лампа с того часа ярче.':'2026-12-28/2a9f1ed033654c40a4013e6ed500d4bc',
 };
 const SILENT='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
-const el=new Audio();let on=false,token=0;
+const unlockAudio=new Audio();let activeAudio=null,on=false,token=0;
 // телефон разрешает звук только после касания
-addEventListener('pointerdown',function unlock(){removeEventListener('pointerdown',unlock,true);if(on)return;el.src=SILENT;el.play().catch(()=>{})},true);
+addEventListener('pointerdown',function unlock(){removeEventListener('pointerdown',unlock,true);if(on)return;unlockAudio.src=SILENT;unlockAudio.play().catch(()=>{})},true);
 // реплика → что проиграть по очереди: записи и «имя» вместо имени игрока
 const HELLO='Звать-то тебя как?';
 function plan(t){
@@ -115,7 +115,7 @@ function loadName(ac){return nameBuf||(nameBuf=fetch('name.mp3?v=2').then(r=>r.o
  .then(a=>new Promise((ok,no)=>ac.decodeAudioData(a,ok,no))).catch(e=>{nameBuf=null;throw e}))}
 function playName(ac,my,then){loadName(ac).then(buf=>{if(my!==token)return;const s=ac.createBufferSource();s.buffer=buf;s.connect(ac.destination);
  s.onended=()=>{if(my===token&&then)then()};s.start();nameSrc=s}).catch(()=>{if(my===token&&then)then()})}
-function stop(){token++;on=false;el.onended=el.onerror=el.onplaying=null;el.pause();clearTimeout(timer);if(nameSrc){nameSrc.onended=null;try{nameSrc.stop()}catch(e){}nameSrc=null}}
+function stop(){token++;on=false;clearTimeout(timer);if(activeAudio){activeAudio.onended=activeAudio.onerror=activeAudio.onplaying=null;activeAudio.pause();activeAudio=null}if(nameSrc){nameSrc.onended=null;try{nameSrc.stop()}catch(e){}nameSrc=null}}
 function say(t,ac){stop();const steps=plan(t);if(!steps)return;const my=token;
  let i=0,named=!steps.includes('name')||!ac;if(!named)loadName(ac).catch(()=>{});
  function step(){if(my!==token)return;const id=steps[i++];
@@ -123,14 +123,21 @@ function say(t,ac){stop();const steps=plan(t);if(!steps)return;const my=token;
   if(id==='name'){if(!ac)return step();named=true;return playName(ac,my,step)}
   let failed=false,spare=false,wait=0;
   // запись не пошла: «имя» всё равно прозвучит, когда допечатается строка
-  const fail=()=>{if(my!==token||failed)return;clearTimeout(wait);
+  let player=null;
+  const fail=(failedPlayer)=>{if(my!==token||failed||activeAudio!==failedPlayer)return;clearTimeout(wait);
+   failedPlayer.onended=failedPlayer.onerror=failedPlayer.onplaying=null;failedPlayer.pause();activeAudio=null;
    if(!spare){spare=true;return load(SPARE)}
-   failed=true;on=false;el.onended=el.onerror=null;el.pause();if(!named){named=true;timer=setTimeout(()=>playName(ac,my),t.length*55)}};
-  // молчащий сервер не должен оставлять тишину: не заиграло вовремя — дальше по списку
-  function load(base){const src=base+id+'.mp3';el.src=src;
-   clearTimeout(wait);wait=timer=setTimeout(()=>{if(my===token)fail()},WAIT);
-   el.play().catch(e=>{if(e&&e.name!=='AbortError'&&el.getAttribute('src')===src)fail()})}
-  on=true;el.onplaying=()=>clearTimeout(wait);el.onended=()=>{clearTimeout(wait);step()};el.onerror=fail;load(BASE)}
+   failed=true;on=false;if(!named){named=true;timer=setTimeout(()=>playName(ac,my),t.length*55)}};
+  // Для каждого источника создаётся отдельный Audio: запоздалые события старого
+  // запроса не должны переключать или останавливать уже запущенный запасной файл.
+  function load(base){if(my!==token)return;const src=base+id+'.mp3';player=new Audio();activeAudio=player;
+   player.preload='auto';player.src=src;
+   clearTimeout(wait);wait=timer=setTimeout(()=>fail(player),WAIT);
+   player.onplaying=()=>{if(my===token&&activeAudio===player)clearTimeout(wait)};
+   player.onended=()=>{if(my!==token||activeAudio!==player)return;clearTimeout(wait);activeAudio=null;player.onended=player.onerror=player.onplaying=null;step()};
+   player.onerror=()=>fail(player);
+   player.play().catch(e=>{if(e&&e.name!=='AbortError')fail(player)})}
+}
  step()}
 // следующую реплику подгружаем заранее, чтобы не было паузы
 const early=new Audio();early.preload='auto';
