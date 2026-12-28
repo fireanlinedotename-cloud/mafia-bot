@@ -116,7 +116,7 @@ function loadName(ac){return nameBuf||(nameBuf=fetch('name.mp3?v=2').then(r=>r.o
 function playName(ac,my,then){loadName(ac).then(buf=>{if(my!==token)return;const s=ac.createBufferSource();s.buffer=buf;s.connect(ac.destination);
  s.onended=()=>{if(my===token&&then)then()};s.start();nameSrc=s}).catch(()=>{if(my===token&&then)then()})}
 function stop(){token++;on=false;clearTimeout(timer);if(activeAudio){activeAudio.onended=activeAudio.onerror=activeAudio.onplaying=null;activeAudio.pause();activeAudio=null}if(nameSrc){nameSrc.onended=null;try{nameSrc.stop()}catch(e){}nameSrc=null}}
-function say(t,ac){stop();const steps=plan(t);if(!steps)return;const my=token;
+function say(t,ac){stop();const steps=plan(t);if(!steps)return;on=true;const my=token;
  let i=0,named=!steps.includes('name')||!ac;if(!named)loadName(ac).catch(()=>{});
  function step(){if(my!==token)return;const id=steps[i++];
   if(!id){on=false;return}
