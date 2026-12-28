@@ -68,6 +68,7 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 <div id="end"><h1 id="etitle"></h1><p>Глава 3 пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Глава 4. «Причал» ещё пишется.</p><button id="again">Отстоять смену ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
+<script src="/app/atmo.js?v=1"></script>
 <script src="/app/hands.js?v=8"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -416,6 +417,7 @@ el.onpointermove=e=>{if(mg){if(e.buttons||e.pointerType==='touch')mgPointer(e,fa
 el.onpointerup=el.onpointercancel=e=>{sw=null;if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
 
 let last=performance.now();
+const atmo=Atmo(scene,R,lampL,{exposure:.88,halo:1.5,windows:[45,270,180].map(d=>{const [a,b]=at(d,4.12);return[a,1.8,b,1.25,1.2]})});
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
  if(running){
   clock+=dt;talk(dt);
@@ -451,6 +453,6 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  lamp2.scale.setScalar(.5+Math.sin(now/110)*.03);
  if(!cs)lampL.intensity=1.1+Math.sin(now/130)*.04+(['mop','hatch'].includes(T.step)&&Math.sin(now/47)>.9?-.7:0);
  if(snd.wavesG)snd.wavesG.gain.value=.14;
- R.render(scene,cam)}
+ atmo(now);R.render(scene,cam)}
 requestAnimationFrame(loop);
 </script></body></html>
