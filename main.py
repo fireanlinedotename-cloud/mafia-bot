@@ -1068,6 +1068,14 @@ async def keepalive(url: str, interval: float) -> None:
 
 async def main() -> None:
     global BOT_USERNAME, BOT_ID, STATS, SETTINGS
+    # Render PR previews inherit production environment variables. Keep preview
+    # instances isolated: serve the Mini App assets, but never start Telegram polling
+    # or call Telegram APIs with the production bot token.
+    if os.getenv("IS_PULL_REQUEST", "").lower() == "true":
+        await start_web()
+        log.info("PR preview: web assets only; Telegram bot is disabled")
+        await asyncio.Event().wait()
+        return
     if not BOT_TOKEN:
         raise SystemExit("Задай переменную окружения BOT_TOKEN (токен от @BotFather)")
     bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
