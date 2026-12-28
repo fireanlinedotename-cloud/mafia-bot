@@ -45,6 +45,8 @@ a{color:#9db6c2;font-size:13px}
 body.mg #radio{bottom:auto;top:128px}body.mg.low #radio{top:auto;bottom:12px}
 /* телефон боком: рация в левом верхнем углу, чтобы не закрывать руки */
 @media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
+/* ночная виньетка: края кадра уходят в холодную темноту */
+#grade{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse 85% 75% at 50% 46%,transparent 45%,rgba(3,10,22,.45) 78%,rgba(2,6,14,.82) 100%);-webkit-mask-image:linear-gradient(#000 48%,transparent 72%);mask-image:linear-gradient(#000 48%,transparent 72%)}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 1. Вакансия</div>
 <div class="page" style="font-style:normal;text-align:center"><b>ТРЕБУЕТСЯ СМОТРИТЕЛЬ МАЯКА</b><br><br>Жильё, чай, кот.<br>Опыт не нужен. Лодка за наш счёт.<br><br><i>Спросить Матвеича.</i></div>
@@ -72,6 +74,10 @@ let stage='menu',S={f:[0,0,0],lever:0,gen:false,m:[0,-40]},found=0,clock=0,stage
 const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x14232f,.032);
 const cam=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,140);cam.rotation.order='YXZ';scene.add(cam);
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);R.setClearColor(0x14232f);document.body.prepend(R.domElement);
+// кино-цвет: мягкие светлые участки и глубокие тени; телефону почти ничего не стоит
+R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.08;
+{const v=document.createElement('div');v.id='grade';R.domElement.after(v)}
+const moon=new THREE.DirectionalLight(0x6f97d0,.35);moon.position.set(-.6,.8,.4);scene.add(moon);
 addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
 const hemi=new THREE.HemisphereLight(0x9fbcd8,0x3c3a2c,1.35);scene.add(hemi);
 const torch=new THREE.SpotLight(0xfff1cc,0,42,.56,.6);cam.add(torch);cam.add(torch.target);torch.target.position.set(0,0,-1);
@@ -165,8 +171,11 @@ const lamp=mesh(new THREE.SphereGeometry(1.4,12,8),0x333333,TOWER[0],17,TOWER[1]
 
 const genLight=new THREE.PointLight(0xffa040,1.3,9);genLight.position.set(GEN[0]+1,2.6,GEN[1]+1.5);scene.add(genLight);
 const beam=new THREE.Group();beam.position.set(TOWER[0],17,TOWER[1]);beam.visible=false;scene.add(beam);
-{const g=new THREE.ConeGeometry(2.6,60,24,1,true);g.translate(0,-30,0);g.rotateX(-Math.PI/2);
- const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xffe9a0,transparent:true,opacity:.08,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));m.rotation.x=.3;beam.add(m)}
+const lampHalo=glow(0,0,0,9);lampHalo.material.opacity=.85;lampHalo.material.fog=false;beam.add(lampHalo);
+{const c=document.createElement('canvas');c.width=4;c.height=128;const k=c.getContext('2d'),gr=k.createLinearGradient(0,0,0,128);
+ gr.addColorStop(0,'#fff');gr.addColorStop(.35,'#777');gr.addColorStop(1,'#000');k.fillStyle=gr;k.fillRect(0,0,4,128);const fadeTex=new THREE.CanvasTexture(c);
+ [[2.6,.13],[1.2,.16]].forEach(([r,o])=>{const g=new THREE.ConeGeometry(r,60,24,1,true);g.translate(0,-30,0);g.rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:fadeTex,color:0xffe9a0,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));m.rotation.x=.3;beam.add(m)})}
 
 // лодка, на которой приезжаешь
 const boat=new THREE.Group();scene.add(boat);
@@ -174,6 +183,11 @@ box(1.6,.15,3.2,0x4d3a29,0,.3,0,boat);[-.85,.85].forEach(s=>box(.14,.55,3.2,0x6a
 [-1,1].forEach(s=>box(.14,.55,1.42,0x6a3b2a,s*.425,.55,-2.14,boat).rotation.y=s*.657);
 box(1.6,.08,.4,0x8a6a45,0,.65,.7,boat);
 const bl=box(.1,.16,.1,0xffc56a,.78,.95,-1.3,boat,0xb07020);const boatLight=new THREE.PointLight(0xffb561,1.1,8);boatLight.position.set(.6,1.3,-1.3);boat.add(boatLight);
+
+const haloB=glow(0,0,0,1.5);haloB.material.opacity=.55;boat.add(haloB);haloB.position.set(.78,.97,-1.3);
+const motes=(()=>{const n=80,p=new Float32Array(n*3);for(let i=0;i<n;i++){const d=.8+Math.random()*5.5,a=Math.random()*6.283,r=Math.sqrt(Math.random())*d*.5;p.set([Math.cos(a)*r,Math.sin(a)*r,-d],i*3)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));
+ const o=new THREE.Points(g,new THREE.PointsMaterial({map:glowTex,color:0xfff0c8,size:.03,transparent:true,opacity:.35,blending:THREE.AdditiveBlending,depthWrite:false}));o.frustumCulled=false;cam.add(o);return o})();
 
 // она: мокрое платье, волосы на лицо, длинные руки. Свет её жжёт, поэтому она закрывается
 const her=new THREE.Group();her.visible=false;scene.add(her);
@@ -232,7 +246,7 @@ function play(n,vol,pan,loop){
 </script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="voice.js?v=6"></script>
-<script src="/app/hands.js?v=7"></script>
+<script src="/app/hands.js?v=8"></script>
 <script src="/app/lighthouse-hands.js?v=7"></script>
 <script>
 // рация: буквы появляются по одной под голос, дальше только по нажатию
@@ -548,6 +562,10 @@ function loop(now){requestAnimationFrame(loop);autoQuality(now);const dt=Math.mi
  const shield=Math.min(1,litFor/.6);arms.forEach((a,i)=>{const s=i?1:-1;a.rotation.x=-2.25*shield+Math.sin(now/900+i)*.05*(1-shield);a.rotation.z=s*(.12-.42*shield)});
  head.rotation.z=.18+Math.sin(now/1400)*.06;head.rotation.x=.3*shield;
  tail.rotation.z=Math.sin(now/500)*.35;
+ // вблизи (на самой башне) ореол лампы залил бы весь экран
+ lampHalo.visible=cam.position.distanceTo(beam.position)>14;
+ // пылинки видны только в свете фонарика
+ motes.visible=torch.intensity>0&&running;motes.rotation.z=now/9000;motes.position.y=Math.sin(now/1700)*.05;
  // дождь и молнии
  rain.position.set(cam.position.x,(cam.position.y>5?cam.position.y-6:0)-(now/1000*11)%2,cam.position.z);
  bolt-=dt;if(bolt<0){bolt=9+Math.random()*14;if(running&&stage!=='end')hiss(180,'lowpass',.8,2.8,false,.5+Math.random())}
