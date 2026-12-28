@@ -123,14 +123,13 @@ function say(t,ac){stop();const steps=plan(t);if(!steps)return;const my=token;
   if(id==='name'){if(!ac)return step();named=true;return playName(ac,my,step)}
   let failed=false,spare=false,wait=0;
   // запись не пошла: «имя» всё равно прозвучит, когда допечатается строка
-  let player=null;
   const fail=(failedPlayer)=>{if(my!==token||failed||activeAudio!==failedPlayer)return;clearTimeout(wait);
    failedPlayer.onended=failedPlayer.onerror=failedPlayer.onplaying=null;failedPlayer.pause();activeAudio=null;
    if(!spare){spare=true;return load(SPARE)}
    failed=true;on=false;if(!named){named=true;timer=setTimeout(()=>playName(ac,my),t.length*55)}};
   // Для каждого источника создаётся отдельный Audio: запоздалые события старого
   // запроса не должны переключать или останавливать уже запущенный запасной файл.
-  function load(base){if(my!==token)return;const src=base+id+'.mp3';player=new Audio();activeAudio=player;
+  function load(base){if(my!==token)return;const src=base+id+'.mp3';const player=new Audio();activeAudio=player;
    player.preload='auto';player.src=src;
    clearTimeout(wait);wait=timer=setTimeout(()=>fail(player),WAIT);
    player.onplaying=()=>{if(my===token&&activeAudio===player)clearTimeout(wait)};
