@@ -66,6 +66,7 @@ body.mg #radio{bottom:auto;top:128px}
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="voice.js?v=6"></script>
+<script src="/app/atmo.js?v=1"></script>
 <script src="/app/hands.js?v=8"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -468,6 +469,7 @@ const SOLID=[[-4.3,-2.6,1.1,.8],[-4.4,-.9,.85,.85],[1.3,.2,1.8,1.1],[4.2,2.4,1.5
 const blocked=(a,b)=>Math.abs(a)>4.65||Math.abs(b)>3.65||SOLID.some(s=>Math.abs(a-s[0])<s[2]/2+.25&&Math.abs(b-s[1])<s[3]/2+.25);
 
 let last=performance.now();
+const atmo=Atmo(scene,R,lampL,{windows:[[0,1.75,-4,2.1,1.2]]});
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
  if(running&&stage==='play'){
   clock+=dt;talk(dt);const s=T.step,sit=s==='talk';
@@ -509,6 +511,6 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  const power=1+Math.min(mail.replies,5)*.25;halo.scale.setScalar(1.6*power+Math.sin(now/600)*.15);
  if(!cs)lampL.intensity=1.15*Math.min(1.35,power)+Math.sin(now/130)*.04+(T.step==='end'&&Math.sin(now/45)>.6?-.8:0);
  rainTex.offset.y=(now/1400)%1;
- R.render(scene,cam)}
+ atmo(now);R.render(scene,cam)}
 requestAnimationFrame(loop);
 </script></body></html>
