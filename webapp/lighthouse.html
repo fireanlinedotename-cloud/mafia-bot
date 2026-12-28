@@ -231,6 +231,7 @@ function play(n,vol,pan,loop){
 
 </script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="voice.js?v=3"></script>
 <script src="/app/hands.js?v=6"></script>
 <script src="/app/lighthouse-hands.js?v=6"></script>
 <script>
@@ -244,7 +245,7 @@ function radio(...l){queue.push(...l)}
 // «голос»: каждая гласная это слог со своей окраской
 const VOW={а:760,я:760,о:500,ё:500,у:360,ю:360,э:1150,е:1400,и:1900,ы:1300};
 function voice(ch,who){
- const f=VOW[ch.toLowerCase()];if(!ac||!f)return;
+ const f=VOW[ch.toLowerCase()];if(!ac||!f||(who!=='ТЫ'&&window.VO&&VO.speaking))return; // идёт запись — не бубним
  const me=who==='ТЫ',t=ac.currentTime,o=ac.createOscillator(),b=ac.createBiquadFilter(),g=ac.createGain();
  o.type=me?'triangle':'sawtooth';const p=(me?215:104)*(.9+Math.random()*.2);o.frequency.setValueAtTime(p,t);o.frequency.linearRampToValueAtTime(p*.92,t+.085);
  b.type='bandpass';b.frequency.value=f;b.Q.value=me?1.5:3.5;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(me?.22:.5,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+.09);
@@ -253,7 +254,8 @@ const pause=ch=>'.!?…'.includes(ch)?.34:',;:—'.includes(ch)?.17:.042;
 function parts(el,t,n,tag){el.textContent=t.slice(0,n);const h=document.createElement(tag);h.textContent=t.slice(n);el.append(h)}
 function drawLine(){parts($('screen'),cur.t,typed,'i');const talking=typed<cur.t.length;$('radio').classList.toggle('talking',talking);$('rnext').className=talking?'':'on'}
 function show(l){
- cur=l;const r=$('radio');r.style.display=l?'block':'none';if(!l)return;
+ cur=l;if(window.VO){if(l&&!l.c&&l.w!=='ТЫ')VO.say(l.t,ac);else VO.stop()}
+ const r=$('radio');r.style.display=l?'block':'none';if(!l)return;
  $('who').textContent=l.c?'ТВОЙ ОТВЕТ':l.w==='ТЫ'?'ТЫ':'РАЦИЯ · МАТВЕИЧ';
  if(l.c){const sc=$('screen');sc.textContent='';r.classList.remove('talking');$('rnext').className='';
   l.c.forEach(([label,reply,key])=>{const b=document.createElement('button');b.textContent=label;b.onclick=e=>{e.stopPropagation();buzz('light');if(key)choice=key;queue.unshift(YOU(label),...reply);show(null)};sc.append(b)});return}
