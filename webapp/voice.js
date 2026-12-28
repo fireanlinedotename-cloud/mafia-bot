@@ -110,36 +110,40 @@ function plan(t){
   return[LINES['Ты мне писал.'],LINES['Я в журнал переписал. Лампа с того часа ярче.']];
  return null}
 // «имя»: вместо имени игрока звучит искажённый звук (name.mp3, сделан автором игры)
-let nameBuf=null,nameSrc=null,timer=0;
-function loadName(ac){return nameBuf||(nameBuf=fetch('name.mp3?v=2').then(r=>r.ok?r.arrayBuffer():Promise.reject())
- .then(a=>new Promise((ok,no)=>ac.decodeAudioData(a,ok,no))).catch(e=>{nameBuf=null;throw e}))}
+let nameBuf=null,nameSrc=null,timer=0,voiceSrc=null,context=null;
+const decoded=new Map();
+function loadBuffer(url,ac){
+ if(!decoded.has(url))decoded.set(url,fetch(url).then(r=>r.ok?r.arrayBuffer():Promise.reject(new Error('HTTP '+r.status)))
+  .then(data=>ac.decodeAudioData(data)).catch(e=>{decoded.delete(url);throw e}));
+ return decoded.get(url)}
+function loadName(ac){return nameBuf||(nameBuf=loadBuffer('name.mp3?v=2',ac).catch(e=>{nameBuf=null;throw e}))}
 function playName(ac,my,then){loadName(ac).then(buf=>{if(my!==token)return;const s=ac.createBufferSource();s.buffer=buf;s.connect(ac.destination);
- s.onended=()=>{if(my===token&&then)then()};s.start();nameSrc=s}).catch(()=>{if(my===token&&then)then()})}
-function stop(){token++;on=false;clearTimeout(timer);if(activeAudio){activeAudio.onended=activeAudio.onerror=activeAudio.onplaying=null;activeAudio.pause();activeAudio=null}if(nameSrc){nameSrc.onended=null;try{nameSrc.stop()}catch(e){}nameSrc=null}}
-function say(t,ac){stop();const steps=plan(t);if(!steps)return;on=true;const my=token;
- let i=0,named=!steps.includes('name')||!ac;if(!named)loadName(ac).catch(()=>{});
- function step(){if(my!==token)return;const id=steps[i++];
-  if(!id){on=false;return}
-  if(id==='name'){if(!ac)return step();named=true;return playName(ac,my,step)}
-  let failed=false,spare=false,wait=0;
-  // запись не пошла: «имя» всё равно прозвучит, когда допечатается строка
-  const fail=(failedPlayer)=>{if(my!==token||failed||activeAudio!==failedPlayer)return;clearTimeout(wait);
-   failedPlayer.onended=failedPlayer.onerror=failedPlayer.onplaying=null;failedPlayer.pause();activeAudio=null;
+ s.onended=()=>{if(nameSrc===s)nameSrc=null;if(my===token&&then)then()};nameSrc=s;s.start()}).catch(()=>{if(my===token&&then)then()})}
+function stop(){token++;on=false;clearTimeout(timer);if(activeAudio){activeAudio.onended=activeAudio.onerror=activeAudio.onplaying=null;activeAudio.pause();activeAudio=null}
+ if(voiceSrc){voiceSrc.onended=null;try{voiceSrc.stop()}catch(e){}voiceSrc=null}
+ if(nameSrc){nameSrc.onended=null;try{nameSrc.stop()}catch(e){}nameSrc=null}}
+function say(t,ac){stop();const steps=plan(t);if(!steps)return;if(ac){context=ac;if(ac.state==='suspended')ac.resume().catch(()=>{})}on=true;const my=token;
+ let i=0;
+ function step(){if(my!==token)return;const id=steps[i++];if(!id){on=false;return}
+  if(id==='name'){if(!ac)return step();return playName(ac,my,step)}
+  let spare=false,failed=false,attempt=0,wait=0;
+  const fail=n=>{if(my!==token||failed||n!==attempt)return;clearTimeout(wait);
+   if(activeAudio){activeAudio.onended=activeAudio.onerror=activeAudio.onplaying=null;activeAudio.pause();activeAudio=null}
+   if(voiceSrc){voiceSrc.onended=null;try{voiceSrc.stop()}catch(e){}voiceSrc=null}
    if(!spare){spare=true;return load(SPARE)}
-   failed=true;on=false;if(!named){named=true;timer=setTimeout(()=>playName(ac,my),t.length*55)}};
-  // Для каждого источника создаётся отдельный Audio: запоздалые события старого
-  // запроса не должны переключать или останавливать уже запущенный запасной файл.
-  function load(base){if(my!==token)return;const src=base+id+'.mp3';const player=new Audio();activeAudio=player;
-   player.preload='auto';player.src=src;
-   clearTimeout(wait);wait=timer=setTimeout(()=>fail(player),WAIT);
-   player.onplaying=()=>{if(my===token&&activeAudio===player)clearTimeout(wait)};
-   player.onended=()=>{if(my!==token||activeAudio!==player)return;clearTimeout(wait);activeAudio=null;player.onended=player.onerror=player.onplaying=null;step()};
-   player.onerror=()=>fail(player);
-   player.play().catch(e=>{if(e&&e.name!=='AbortError')fail(player)})}
-}
+   failed=true;on=false;step()};
+  function load(base){if(my!==token)return;const n=++attempt;clearTimeout(wait);wait=timer=setTimeout(()=>fail(n),WAIT);
+   if(base===BASE&&ac){loadBuffer(BASE+id+'.mp3',ac).then(buf=>{if(my!==token||n!==attempt||failed)return;clearTimeout(wait);
+    const src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);voiceSrc=src;
+    src.onended=()=>{if(my!==token||n!==attempt||voiceSrc!==src)return;clearTimeout(wait);voiceSrc=null;step()};src.start()
+   }).catch(()=>fail(n));return}
+   const player=new Audio();activeAudio=player;player.preload='auto';player.src=base+id+'.mp3';
+   player.onplaying=()=>{if(my===token&&n===attempt&&activeAudio===player)clearTimeout(wait)};
+   player.onended=()=>{if(my!==token||n!==attempt||activeAudio!==player)return;clearTimeout(wait);activeAudio=null;
+    player.onended=player.onerror=player.onplaying=null;step()};
+   player.onerror=()=>fail(n);player.play().catch(e=>{if(e&&e.name!=='AbortError')fail(n)})}
+  load(BASE)}
  step()}
-// следующую реплику подгружаем заранее, чтобы не было паузы
-const early=new Audio();early.preload='auto';
-function preload(t){const id=t&&(plan(t)||[])[0];if(id&&id!=='name'){early.src=BASE+id+'.mp3';early.load()}}
+function preload(t){const id=t&&(plan(t)||[])[0];if(id&&id!=='name'&&context)loadBuffer(BASE+id+'.mp3',context).catch(()=>{})}
 return{say,stop,plan,preload,lines:LINES,get speaking(){return on}};
 })();
