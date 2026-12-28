@@ -231,7 +231,7 @@ function play(n,vol,pan,loop){
 
 </script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="voice.js?v=1"></script>
+<script src="voice.js?v=2"></script>
 <script src="/app/hands.js?v=6"></script>
 <script src="/app/lighthouse-hands.js?v=6"></script>
 <script>
@@ -254,7 +254,7 @@ const pause=ch=>'.!?…'.includes(ch)?.34:',;:—'.includes(ch)?.17:.042;
 function parts(el,t,n,tag){el.textContent=t.slice(0,n);const h=document.createElement(tag);h.textContent=t.slice(n);el.append(h)}
 function drawLine(){parts($('screen'),cur.t,typed,'i');const talking=typed<cur.t.length;$('radio').classList.toggle('talking',talking);$('rnext').className=talking?'':'on'}
 function show(l){
- cur=l;if(window.VO){if(l&&!l.c&&l.w!=='ТЫ')VO.say(l.t);else VO.stop()}
+ cur=l;if(window.VO){if(l&&!l.c&&l.w!=='ТЫ')VO.say(l.t,ac);else VO.stop()}
  const r=$('radio');r.style.display=l?'block':'none';if(!l)return;
  $('who').textContent=l.c?'ТВОЙ ОТВЕТ':l.w==='ТЫ'?'ТЫ':'РАЦИЯ · МАТВЕИЧ';
  if(l.c){const sc=$('screen');sc.textContent='';r.classList.remove('talking');$('rnext').className='';

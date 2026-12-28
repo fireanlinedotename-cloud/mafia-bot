@@ -50,8 +50,27 @@ const el=new Audio();let on=false,token=0;
 // телефон разрешает звук только после касания
 addEventListener('pointerdown',function unlock(){removeEventListener('pointerdown',unlock,true);if(on)return;el.src=SILENT;el.play().catch(()=>{})},true);
 const find=t=>LINES[t]||(t.startsWith('Звать-то тебя как?')?LINES['Звать-то тебя как?']:null); // имя игрока не озвучено
-function stop(){token++;on=false;el.pause()}
-function say(t){stop();const id=find(t);if(!id)return;const my=token,fail=()=>{if(my===token)on=false};
- on=true;el.onerror=fail;el.src=BASE+id+'.mp3';el.play().catch(fail)}
-return{say,stop,lines:LINES,get speaking(){return on}};
+// «имя»: свой искажённый звук вместо слова — рваные слоги, заикание, скрежет приёмника
+function glitch(ac,name,at){
+ const t0=at===undefined?ac.currentTime+.05:at,out=ac.createGain();out.gain.value=1.3;out.connect(ac.destination);
+ const crush=ac.createWaveShaper(),c=new Float32Array(1024);for(let i=0;i<1024;i++)c[i]=Math.round((i/511.5-1)*5)/5;crush.curve=c;crush.connect(out);
+ // одно и то же имя всегда звучит одинаково
+ let h=7;for(const ch of name)h=(h*31+ch.charCodeAt(0))%9973;const rnd=()=>(h=(h*137+29)%9973)/9973;
+ const n=Math.max(2,Math.min(4,(name.match(/[аеёиоуыэюяaeiouy]/gi)||[]).length));
+ const tone=(type,f,to,t,d,v,dest)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);
+  g.gain.setValueAtTime(v,t);g.gain.setValueAtTime(v,t+d*.8);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g);g.connect(dest);o.start(t);o.stop(t+d+.02);return g};
+ let t=t0;
+ for(let i=0;i<n;i++){const base=110+rnd()*90,form=500+rnd()*1500,d=.09+rnd()*.08,reps=i===0||rnd()>.65?3:1;
+  for(let r=0;r<reps;r++){const len=reps>1&&r<reps-1?.045:d,f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=form;f.Q.value=4;f.connect(crush);
+   tone('sawtooth',base,base*(.6+rnd()),t,len,.9,f);tone('square',form*1.9,form*(.5+rnd()*2),t,len,.07,crush);t+=len+.02}}
+ // короткий треск в конце
+ const b=ac.createBuffer(1,Math.floor(ac.sampleRate*.12),ac.sampleRate),x=b.getChannelData(0);
+ for(let i=0;i<x.length;i++)x[i]=(Math.floor(i/90)%3?rnd()*2-1:0)*(1-i/x.length);
+ const src=ac.createBufferSource(),g=ac.createGain();g.gain.value=.35;src.buffer=b;src.connect(g);g.connect(out);src.start(t);return t+.12-t0}
+function stop(){token++;on=false;el.onended=null;el.pause()}
+function say(t,ac){stop();const id=find(t);if(!id)return;const my=token,fail=()=>{if(my===token)on=false};
+ on=true;el.onerror=fail;
+ const m=/записано: (.+)\.$/.exec(t); // после записи звучит искажённое имя
+ if(m&&ac)el.onended=()=>{if(my===token)glitch(ac,m[1])};el.src=BASE+id+'.mp3';el.play().catch(fail)}
+return{say,stop,glitch,lines:LINES,get speaking(){return on}};
 })();
