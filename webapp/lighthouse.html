@@ -3,9 +3,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Смотритель</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>window.THREE||document.write('<script src="https://unpkg.com/three@0.128.0/build/three.min.js"><\/script>')</script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="vendor/three.min.js"></script>
+<script>window.THREE||document.write('<script src="vendor/three.min.js"><\/script>')</script>
+<script src="vendor/GLTFLoader.js"></script>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#05090d;color:#dfe8ea;font:16px Georgia,serif;touch-action:none;user-select:none}
 canvas{display:block}
@@ -230,10 +230,10 @@ function play(n,vol,pan,loop){
  src.connect(g);out.connect(ac.destination);src.start();return g}
 
 </script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="voice.js?v=4"></script>
-<script src="/app/hands.js?v=6"></script>
-<script src="/app/lighthouse-hands.js?v=6"></script>
+<script src="vendor/SkeletonUtils.js"></script>
+<script src="voice.js?v=5"></script>
+<script src="/app/hands.js?v=7"></script>
+<script src="/app/lighthouse-hands.js?v=7"></script>
 <script>
 // рация: буквы появляются по одной под голос, дальше только по нажатию
 let queue=[],cur=null,typed=0,wait=0,note=null;
@@ -254,7 +254,7 @@ const pause=ch=>'.!?…'.includes(ch)?.34:',;:—'.includes(ch)?.17:.042;
 function parts(el,t,n,tag){el.textContent=t.slice(0,n);const h=document.createElement(tag);h.textContent=t.slice(n);el.append(h)}
 function drawLine(){parts($('screen'),cur.t,typed,'i');const talking=typed<cur.t.length;$('radio').classList.toggle('talking',talking);$('rnext').className=talking?'':'on'}
 function show(l){
- cur=l;if(window.VO){if(l&&!l.c&&l.w!=='ТЫ')VO.say(l.t,ac);else VO.stop()}
+ cur=l;if(window.VO){if(l&&!l.c&&l.w!=='ТЫ')VO.say(l.t,ac);else VO.stop();VO.preload(queue[0]&&queue[0].t)}
  const r=$('radio');r.style.display=l?'block':'none';if(!l)return;
  $('who').textContent=l.c?'ТВОЙ ОТВЕТ':l.w==='ТЫ'?'ТЫ':'РАЦИЯ · МАТВЕИЧ';
  if(l.c){const sc=$('screen');sc.textContent='';r.classList.remove('talking');$('rnext').className='';
