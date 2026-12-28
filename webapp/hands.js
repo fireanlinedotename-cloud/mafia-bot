@@ -151,7 +151,7 @@ function build(gltf,side){
   orient(a,A,b,B){const basis=(u,v)=>{const x=V3(...u).normalize(),y=V3(...v);y.addScaledVector(x,-y.dot(x)).normalize();return new THREE.Matrix4().makeBasis(x,y,V3().crossVectors(x,y))};
    k.hand.quaternion.setFromRotationMatrix(basis(A,B).multiply(basis(a,b).invert()))}})}
 
-const MODEL='https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0.20/dist/profiles/generic-hand/right.glb';
+const MODEL='vendor/right.glb';
 let model=null,failed=false;const waiting=[];
 const canLoad=()=>!!(THREE.GLTFLoader&&THREE.SkeletonUtils); // без библиотек остаются простые руки, игра не падает
 // модель качается один раз; fail зовётся, если не скачалась: тогда надо вернуть простые руки
