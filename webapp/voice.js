@@ -111,7 +111,7 @@ function plan(t){
  return null}
 // «имя»: вместо имени игрока звучит искажённый звук (name.mp3, сделан автором игры)
 let nameBuf=null,nameSrc=null,timer=0;
-function loadName(ac){return nameBuf||(nameBuf=fetch('name.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject())
+function loadName(ac){return nameBuf||(nameBuf=fetch('name.mp3?v=2').then(r=>r.ok?r.arrayBuffer():Promise.reject())
  .then(a=>new Promise((ok,no)=>ac.decodeAudioData(a,ok,no))).catch(e=>{nameBuf=null;throw e}))}
 function playName(ac,my,then){loadName(ac).then(buf=>{if(my!==token)return;const s=ac.createBufferSource();s.buffer=buf;s.connect(ac.destination);
  s.onended=()=>{if(my===token&&then)then()};s.start();nameSrc=s}).catch(()=>{if(my===token&&then)then()})}
