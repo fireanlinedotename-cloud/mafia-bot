@@ -7,8 +7,8 @@ const cap=(()=>{const c=document.createElement('canvas');c.width=c.height=128;co
  g.fillStyle='#8d8290';g.fillRect(0,0,128,128);
  const blob=(x,y,r,col)=>{const k=g.createRadialGradient(x,y,r*.82,x,y,r);k.addColorStop(0,col);k.addColorStop(1,col.slice(0,7)+'00');g.fillStyle=k;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
  blob(52,48,60,'#c4bcbc');blob(46,38,36,'#e6dfda');return new THREE.CanvasTexture(c)})();
-const toon=(color,skin)=>new THREE.MeshMatcapMaterial({color,matcap:cap,skinning:!!skin,fog:false});
-function line(skin,w){const m=new THREE.MeshBasicMaterial({color:0x2a1210,side:THREE.BackSide,skinning:!!skin});
+const toon=(color,skin)=>new THREE.MeshMatcapMaterial({color,matcap:cap,skinning:!!skin,fog:false,toneMapped:false});// цвет рук не зависит от цветокоррекции сцены
+function line(skin,w){const m=new THREE.MeshBasicMaterial({color:0x2a1210,side:THREE.BackSide,skinning:!!skin,toneMapped:false});
  m.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed+=normalize(normal)*'+w.toFixed(5)+';')};
  m.customProgramCacheKey=()=>'line'+w;return m}
 const SKIN=0xd9a27e,CLOTH=0x35566a,LINE=.0011;
