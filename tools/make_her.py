@@ -1,7 +1,9 @@
 """Модель женщины из воды -> webapp/her.glb. Запуск: python3 tools/make_her.py
-Нужны numpy, scikit-image, trimesh, fast-simplification."""
+Нужны numpy, scipy, scikit-image, trimesh, fast-simplification."""
+import json, struct
 import numpy as np, trimesh, fast_simplification
 from skimage.measure import marching_cubes
+from scipy.interpolate import PchipInterpolator
 from scipy.spatial import cKDTree
 rng=np.random.default_rng(31)
 V=lambda *a:np.array(a,float)
@@ -107,35 +109,39 @@ def make_head():
     return trimesh.util.concatenate(parts)
 
 # ---------- платье: кольца по высоте + складки
-def interp(y,tab,i): return np.interp(y,[t[0] for t in tab],[t[i] for t in tab])
+def interp(y,tab,i): return PchipInterpolator([t[0] for t in tab],[t[i] for t in tab])(np.clip(y,tab[0][0],tab[-1][0]))
 BODY=[(0,.50,.44,-.02),(.18,.40,.35,-.01),(.45,.27,.22,0),(.75,.205,.155,0),(.98,.190,.135,0),(1.18,.130,.100,0),
       (1.36,.158,.118,.01),(1.50,.178,.128,.015),(1.62,.225,.108,.0),(1.70,.232,.092,-.008),(1.755,.140,.080,-.01),(1.80,.062,.060,-.012),(1.84,.048,.048,-.015)]
 def make_dress():
-    NA,NY=144,96
+    NA,NY=128,100
     a=np.linspace(0,2*np.pi,NA,endpoint=False)
-    top=1.535+.125*np.abs(np.sin(a))**3-.035*np.clip(np.cos(a),0,1)**6      # вырез и плечики
-    hem=.03+.10*np.clip(noise(np.column_stack([np.sin(a),np.zeros(NA),np.cos(a)]),3.1,8),-.2,1)+.035*(rng.random(NA)>.82)*rng.random(NA)
-    t=np.linspace(0,1,NY)[:,None]
+    front=np.clip(np.cos(a),0,1); back=np.clip(-np.cos(a),0,1)
+    top=1.705-.175*front**2.5-.11*back**3                             # плечи закрыты, вырез спереди и сзади
+    hem=.035+.075*np.clip(noise(np.column_stack([np.sin(a),np.zeros(NA),np.cos(a)]),2.3,8),-.2,1)
+    t=(1-np.linspace(1,0,NY)**1.0)[:,None]
     Y=hem+(top-hem)*t; A=np.broadcast_to(a,Y.shape)
-    wave=np.sin(9*A+1.7*np.sin(2.3*Y)+.6)*.6+np.sin(17*A-3*Y+2)*.28+np.sin(5*A+4*Y)*.25
-    amp=np.clip((1.2-Y)/1.0,0,1)*.17+.022+.03*np.exp(-((Y-1.16)/.09)**2)
+    sway=.55*np.sin(2.1*Y)
+    crease=lambda n,ph: np.abs(np.sin(n*A/2+ph+sway))**.55*2-1.3       # острые впадины, круглые гребни
+    wave=crease(9,.4)*.75+crease(15,2.0+.6*Y)*.25+.18*np.sin(3*A+5*Y)
+    amp=np.clip((1.08-Y)/.9,0,1)**1.3*.15+.008+.018*np.exp(-((Y-1.16)/.10)**2)
     k=1+amp*wave
     R=interp(Y,BODY,1)*k; D=interp(Y,BODY,2)*k; Z=interp(Y,BODY,3)
+    leg=sum(np.exp(-((np.angle(np.exp(1j*(A-x))))/.28)**2) for x in (-.38,.38))*np.exp(-((Y-.56)/.30)**2)
+    D=D+.035*leg; R=R+.012*leg
     P=np.stack([R*np.sin(A),Y,D*np.cos(A)+Z],-1).reshape(-1,3)
     F=[]
     for i in range(NY-1):
         for j in range(NA):
             p0=i*NA+j;p1=i*NA+(j+1)%NA;F+=[[p0,p1,p1+NA],[p0,p1+NA,p0+NA]]
     y=Y.reshape(-1); w=wave.reshape(-1); am=amp.reshape(-1)
-    col=V(40,66,78)*(1+.10*noise(P,11,3))[:,None]
-    col*=(1+np.clip(w,-1,1)*np.clip(am*4.2,0,.55))[:,None]           # тень в складках
-    wet=np.clip((.55-y)/.5,0,1)[:,None]; col=col*(1-.55*wet)+V(8,20,18)*(.55*wet)
-    col*=(1-.3*np.exp(-((y-1.17)/.05)**2))[:,None]
-    trim=((top.max()*0+np.broadcast_to(top,Y.shape)-Y).reshape(-1)<.018)
-    col[trim]*=.6
-    s,fs=fast_simplification.simplify(P.astype(np.float32),np.array(F,np.int32),.74)
-    ci=col[cKDTree(P).query(s)[1]]
-    m=trimesh.Trimesh(s,fs,process=False)
+    col=V(40,66,78)*(1+.07*noise(P,9,3))[:,None]
+    col*=(1+np.clip(w,-1.2,.8)*np.clip(am*3.6,0,.42))[:,None]
+    wet=np.clip((.55-y)/.5,0,1)[:,None]; col=col*(1-.5*wet)+V(8,20,18)*(.5*wet)
+    col*=(1-.28*np.exp(-((y-1.17)/.035)**2))[:,None]
+    col*=(1+.16*leg.reshape(-1))[:,None]
+    col[(np.broadcast_to(top,Y.shape)-Y).reshape(-1)<.014]*=.65
+    m=trimesh.Trimesh(P,np.array(F),process=False)
+    ci=col
     # кожа под вырезом: ключицы и плечи
     def chest(p):
         d=ell((0,1.50,.0),(.150,.19,.100))(p)
@@ -147,29 +153,86 @@ def make_dress():
     b=mesh(chest,(-.26,1.38,-.14),(.26,1.89,.15),.0065,4500)
     return paint(m,ci), paint(b,blend_neck(skincol(b,ao(chest,b),11),b.vertices))
 
+# ---------- кисть: webapp/vendor/right.glb (webxr generic-hand, MIT), позируем и запекаем
+def load_hand(curl):
+    d=open('webapp/vendor/right.glb','rb').read(); n=struct.unpack('<I',d[12:16])[0]; j=json.loads(d[20:20+n]); bin_=d[28+n:]
+    def acc(i):
+        a=j['accessors'][i]; bv=j['bufferViews'][a['bufferView']]
+        t={5126:np.float32,5123:np.uint16,5121:np.uint8,5125:np.uint32}[a['componentType']]
+        k={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4,'MAT4':16}[a['type']]
+        off=bv.get('byteOffset',0)+a.get('byteOffset',0); st=bv.get('byteStride',0) or t().itemsize*k
+        return np.stack([np.frombuffer(bin_,t,k,off+i*st) for i in range(a['count'])])
+    def quat(q):
+        x,y,z,w=q
+        return V([1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],[2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],[2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)])
+    nodes=j['nodes']; parent={c:i for i,x in enumerate(nodes) for c in x.get('children',[])}
+    def world(i):
+        x=nodes[i]; M=np.eye(4)
+        M[:3,:3]=quat(x.get('rotation',[0,0,0,1]))*V(*x.get('scale',[1,1,1])); M[:3,3]=x.get('translation',[0,0,0])
+        return world(parent[i])@M if i in parent else M
+    sk=j['skins'][0]; G=[world(i) for i in sk['joints']]; names=[nodes[i]['name'] for i in sk['joints']]
+    ib=acc(sk['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1)
+    P=[g.copy() for g in G]
+    for finger,angles in curl.items():
+        chain=[i for i,nm in enumerate(names) if nm.startswith(finger) and 'metacarpal' not in nm]
+        for k,ang in enumerate(angles):
+            at=chain[k]; c=P[at][:3,3].copy(); ax=P[at][:3,0]/np.linalg.norm(P[at][:3,0])
+            K=V([0,-ax[2],ax[1]],[ax[2],0,-ax[0]],[-ax[1],ax[0],0]); R=np.eye(4)
+            R[:3,:3]=np.eye(3)+np.sin(-ang)*K+(1-np.cos(ang))*K@K; R[:3,3]=c-R[:3,:3]@c
+            for i in chain[k:]: P[i]=R@P[i]
+    pr=j['meshes'][0]['primitives'][0]
+    v=acc(pr['attributes']['POSITION']).astype(float); J=acc(pr['attributes']['JOINTS_0']).astype(int); W=acc(pr['attributes']['WEIGHTS_0']).astype(float)
+    M=np.stack([P[i]@ib[i] for i in range(len(P))]); vh=np.column_stack([v,np.ones(len(v))])
+    out=sum(W[:,k:k+1]*np.einsum('nij,nj->ni',M[J[:,k]],vh)[:,:3] for k in range(4))
+    f=acc(pr['indices']).reshape(-1,3).astype(int)
+    tips=[P[i][:3,3] for i,nm in enumerate(names) if nm.endswith('tip')]
+    return out,f,P[names.index('wrist')][:3,3],tips
+
+def make_hand(s,wr,seed):
+    v,f,w,tips=load_hand({'thumb':(.12,.2),'index':(.10,.22,.12),'middle':(.22,.32,.18),'ring':(.32,.42,.22),'pinky':(.40,.45,.25)})
+    v=v-w; tips=V(*tips)-w
+    def long(p):   # пальцы длиннее обычных (в модели они смотрят в -Y, большой палец в -Z, тыл +X)
+        q=p.copy(); q[:,1]-=np.clip(-p[:,1]-.09,0,None)*.34
+        return q
+    tips=long(tips)
+    m=trimesh.Trimesh(v,f,process=True)
+    mv,mf=trimesh.remesh.subdivide_loop(m.vertices,m.faces,iterations=1)
+    mv=long(mv)
+    m=trimesh.Trimesh(mv,mf,process=True)
+    if m.volume<0: m.invert()
+    n=m.vertex_normals
+    c=SKIN*(1+.04*noise(m.vertices*1.5,30,seed))[:,None]
+    nail=np.zeros(len(mv))
+    for t in tips:
+        d=np.linalg.norm(m.vertices-t,axis=1); nail=np.maximum(nail,np.clip((.030-d)/.010,0,1))
+    c=c*(1-nail[:,None]*.75)+V(70,78,96)*(nail[:,None]*.75)
+    c*=(1-.18*np.clip(-n[:,0],0,1))[:,None]                      # ладонь темнее тыла
+    for t in tips:
+        nd=np.linalg.norm(m.vertices-t,axis=1); top=(nail>.2)&(n[:,0]>.55)&(nd<.02); c[top]=c[top]*.8+V(150,165,185)*.2
+    paint(m,c)
+    # пальцы вниз, тыл наружу, большой палец вперёд; правая рука героини = s=-1
+    x=m.vertices*1.16
+    m.vertices=x*V(-1,1,-1)
+    if s>0:
+        m.vertices=m.vertices*V(-1,1,1); m.invert()
+    m.apply_translation(wr)
+    return m
+
 # ---------- руки (в координатах плеча)
 def make_arm(s):
-    el=V(s*.055,-.47,-.015); wr=V(s*.062,-.93,.035)
-    def arm(p):
-        d=cap((0,-.01,0),el,.046,.026)(p)
-        d=smin(d,cap(el,wr,.0255,.017)(p),.01)
-        palm=wr+V(0,-.07,.008)
-        d=smin(d,ell(palm,(.020,.072,.040))(p),.028)
-        for i,(z,L) in enumerate(((.033,.19),(.011,.23),(-.011,.215),(-.032,.165))):
-            a=palm+V(0,-.045,z*.85); b=a+V(-s*.006,-L*.44,z*.35); c=b+V(-s*.022,-L*.33,z*.15-.004); e=c+V(-s*.028,-L*.23,0)
-            d=smin(d,cap(a,b,.0115,.0088)(p),.012);d=smin(d,cap(b,c,.0090,.0070)(p),.005);d=smin(d,cap(c,e,.0070,.0032)(p),.004)
-        a=wr+V(-s*.008,-.035,.030); b=a+V(-s*.012,-.07,.038); c=b+V(-s*.016,-.06,.008)
-        d=smin(d,cap(a,b,.017,.0105)(p),.02);d=smin(d,cap(b,c,.0105,.0035)(p),.006)
-        return d
-    m=mesh(arm,(-.15,-1.45,-.12),(.15,.07,.16),.0042,4000)
-    y=m.vertices[:,1]; c=skincol(m,ao(arm,m,(.008,.02,.04)),20+s)
-    tip=np.clip((-y-1.20)/.08,0,1)[:,None]; c=c*(1-tip)+V(78,88,104)*tip
+    el=V(s*.050,-.47,-.020); wr=V(s*.058,-.93,.030)
+    end=wr+V(0,-.004,0)              # манжета закрывает край кисти
     def sleeve(p):
-        d=cap((0,-.012,0),el*.62,.058,.036)(p)
-        return smax(d,(-.29-.022*np.sin(np.arctan2(p[:,0],p[:,2])*3+s))-p[:,1],.006)
-    sl=mesh(sleeve,(-.11,-.36,-.11),(.11,.09,.11),.0065,1100)
-    paint(sl,V(40,66,78)*(ao(sleeve,sl)*(1+.1*noise(sl.vertices,30,4)))[:,None])
-    return trimesh.util.concatenate([paint(m,c),sl])
+        d=ell((0,-.012,0),(.045,.056,.046))(p)
+        d=smin(d,cap((0,-.01,0),el,.043,.029)(p),.04)
+        d=smin(d,cap(el,end,.030,.031)(p),.012)
+        wrinkle=np.exp(-((p[:,1]-el[1])/.09)**2)
+        d=d+.0016*np.sin(p[:,1]*150+np.arctan2(p[:,0]-el[0],p[:,2])*2)*wrinkle
+        cut=end[1]-.006-.008*np.sin(np.arctan2(p[:,0]-end[0],p[:,2]-end[2])*3+s)
+        return smax(d,cut-p[:,1],.004)
+    sl=mesh(sleeve,(-.12,-.99,-.10),(.12,.09,.10),.0055,4200)
+    paint(sl,V(40,66,78)*(ao(sleeve,sl)*(1+.08*noise(sl.vertices,22,4)))[:,None])
+    return trimesh.util.concatenate([sl,make_hand(s,wr,30+s)])
 
 # ---------- волосы: мокрые пряди, прилипшие к голове и телу
 def solid(p):
@@ -250,5 +313,5 @@ if __name__=='__main__':
     for s,n in ((-1,'armL'),(1,'armR')):
         a=make_arm(s); a.apply_translation(V(s*SHX,SHY,-.008)); node(n,a,(s*SHX,SHY,-.008))
     for g in sc.geometry.values(): g.vertex_normals
-    open('webapp/her.glb','wb').write(sc.export(file_type='glb',include_normals=True))
+    open('webapp/her.glb','wb').write(sc.export(file_type='glb',include_normals=False))
     print({k:len(g.faces) for k,g in sc.geometry.items()})

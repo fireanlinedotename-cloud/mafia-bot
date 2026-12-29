@@ -3,12 +3,14 @@
 window.HerModel=function(her,arms,head,k,lit){
   Assets.model('her.glb',g=>{
     const part=n=>g.scene.getObjectByName(n);
-    const L=new THREE.Vector3(.3,.75,.6).normalize(),v=new THREE.Vector3();
-    const mat=lit?new THREE.MeshPhongMaterial({vertexColors:true,side:THREE.DoubleSide,shininess:30,specular:0x22343e,emissive:0x04080a})
+    const L=new THREE.Vector3(.3,.75,.6).normalize(),v=new THREE.Vector3(),H=L.clone().add(new THREE.Vector3(0,0,1)).normalize();
+    const mat=lit?new THREE.MeshPhongMaterial({vertexColors:true,side:THREE.DoubleSide,shininess:55,specular:0x3a5866,emissive:0x04080a})
                  :new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false});
     g.scene.traverse(o=>{if(!o.isMesh)return;
+      o.geometry.computeVertexNormals();                 // в файле нормалей нет, так он вдвое легче
       if(!lit){const n=o.geometry.attributes.normal,c=o.geometry.attributes.color;   // сцена без света: тени запекаем в цвет
-        for(let i=0;i<n.count;i++){const s=.45+.7*Math.max(0,v.fromBufferAttribute(n,i).dot(L));c.setXYZ(i,c.getX(i)*s,c.getY(i)*s,c.getZ(i)*s)}}
+        for(let i=0;i<n.count;i++){v.fromBufferAttribute(n,i);const s=.45+.7*Math.max(0,v.dot(L)),w=.11*Math.pow(Math.max(0,v.dot(H)),22);   // w — мокрый блик
+          c.setXYZ(i,c.getX(i)*s+w*.8,c.getY(i)*s+w,c.getZ(i)*s+w*1.15)}}
       o.material=mat;o.frustumCulled=false});
     const clear=p=>p.children.filter(o=>o.isMesh).forEach(o=>p.remove(o));
     const put=(o,p)=>{o.position.set(0,0,0);o.scale.setScalar(k);p.add(o)};
