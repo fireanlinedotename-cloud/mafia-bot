@@ -69,7 +69,7 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="/app/atmo.js?v=1"></script>
-<script src="/app/hands.js?v=8"></script>
+<script src="/app/hands.js?v=9"></script>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
@@ -154,7 +154,7 @@ const hands=new THREE.Group();cam.add(hands);
 function hand(side){const g=new THREE.Group(),SK=0xc79a7e,E=0x2a1810;box(.09,.045,.12,SK,0,0,0,g,E);for(let i=0;i<4;i++)box(.018,.025,.07,SK,-.033+i*.022,.004,-.088,g,E);box(.025,.025,.07,SK,-side*.06,0,-.02,g,E).rotation.y=side*.6;
  cyl(.055,.075,.34,0x35566a,0,-.005,.22,g).rotation.x=Math.PI/2;g.position.set(side*.2,-.27,-.52);hands.add(g);return g}
 const rh=hand(1),lh=hand(-1);
-const skinHands=Hands.dress(rh,lh,['r:rest','l:rest','r:rag','r:press','l:press']); // до тряпки: dress прячет все меши, что уже есть в руке
+const skinHands=Hands.dress(rh,lh,['r:rest','l:rest','r:rag','r:press','l:press','r:mknob','r:mpinch','l:mpinch']); // до тряпки: dress прячет все меши, что уже есть в руке
 const rag=box(.16,.022,.12,0x8a8570,0,-.04,-.085,rh);rag.visible=false;
 let anim=null;
 
@@ -417,6 +417,16 @@ el.onpointermove=e=>{if(mg){if(e.buttons||e.pointerType==='touch')mgPointer(e,fa
 el.onpointerup=el.onpointercancel=e=>{sw=null;if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
 
 let last=performance.now();
+// кисть ставится так, чтобы её точка хвата G легла на точку предмета в мире
+function atItem(h,P,G,ry,rx){cam.updateMatrixWorld();h.rotation.set(rx||0,ry||0,0);
+ h.position.copy(cam.worldToLocal(P.clone())).sub(new THREE.Vector3(...G).applyEuler(h.rotation))}
+const W=(o,x,y,z)=>{o.updateMatrixWorld(true);return o.localToWorld(new THREE.Vector3(x||0,y||0,z||0))};
+const GRAB=[0,0,-.06],PINCH=[-.03,-.045,-.095],PINCHL=[.03,-.045,-.095];
+function mgHands(){hands.position.set(0,0,0);let r=null,l=null;const t=mg.type;
+ if(t==='wind'){r='mknob';atItem(rh,W(crankG,.3,0,.09),GRAB)}
+ else if(t==='horn'){r='mknob';atItem(rh,W(hornL,0,.48,.05),GRAB)}
+ else if(t==='tear'){const e=env[mg.i];r='mpinch';l='mpinch';atItem(rh,W(e,.14,.02,.05),PINCH);atItem(lh,W(e,-.14,.02,.05),PINCHL)}
+ skinHands(r,l)}
 const atmo=Atmo(scene,R,lampL,{exposure:.88,halo:1.5,windows:[45,270,180].map(d=>{const [a,b]=at(d,4.12);return[a,1.8,b,1.25,1.2]})});
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
  if(running){
@@ -441,13 +451,14 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  }else{['act','act2','arrow','radio','diary'].forEach(i=>$(i).style.display='none');$('hud').textContent=''}
  cam.position.set(x,1.6,z);cam.rotation.set(pitch,yaw,0);
  if(running){if(cs)cutStep(dt);else if(mg)mgStep(dt)}
- hands.visible=running&&!cs&&(!mg||mg.type==='mop'||mg.type==='hatch');
+ hands.visible=running&&!cs&&(!mg||['mop','hatch','wind','horn','tear'].includes(mg.type));
+ const own=mg&&['wind','horn','tear'].includes(mg.type);
  rh.position.set(.2,-.27+Math.sin(now/700)*.004,-.52);lh.position.set(-.2,-.27+Math.sin(now/700+1)*.004,-.52);rh.rotation.set(.15,.12,0);
  if(mg&&mg.type==='mop'){rh.position.set((mg.dir||0)*.09,-.2,-.5);lh.position.y=-.6}
  if(mg&&mg.type==='hatch'){const d=holding?.05:0;rh.position.set(.1,-.2-d,-.5);lh.position.set(-.1,-.2-d,-.5)}
  if(anim){anim.t+=dt;const k=anim.t/anim.d,a=Math.sin(Math.min(1,k)*Math.PI);rh.position.z-=a*.22;rh.position.x-=a*.1;rh.position.y+=a*.08;if(k>=1)anim=null}
  const press=mg&&mg.type==='hatch';if(press){rh.position.x=.135;lh.position.x=-.135}
- skinHands(press?'press':rag.visible?'rag':'rest',press?'press':rag.visible?null:'rest');Hands.fit(cam,hands,rh,lh,mg?0:.2,.66);
+ if(own)mgHands();else{skinHands(press?'press':rag.visible?'rag':'rest',press?'press':rag.visible?null:'rest');Hands.fit(cam,hands,rh,lh,mg?0:.2,.66)}
  if(T.step!=='wind'||!mg)crankG.rotation.z-=running&&ORDER.indexOf(T.step)>1&&choice!=='dark'?dt*.6:0;
  hand1.rotation.z=-5.9/12*Math.PI*2;hand2_.rotation.z=-55/60*Math.PI*2;
  lamp2.scale.setScalar(.5+Math.sin(now/110)*.03);
