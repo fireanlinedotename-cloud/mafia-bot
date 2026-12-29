@@ -67,6 +67,7 @@ body.mg #radio{bottom:auto;top:128px}
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="voice.js?v=6"></script>
 <script src="/app/atmo.js?v=1"></script>
+<script src="/app/detail.js?v=1"></script>
 <script src="/app/hands.js?v=9"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -481,6 +482,11 @@ function mgHands(){hands.position.set(0,0,0);let r=null,l=null;const t=mg.type;
  else if(t==='eggs'){if(mg.n<2){r='mpinch';atItem(rh,W(pan,mg.n?.11:-.04,.16,mg.n?.08:-.02),PINCH)}else{r='mpan';atItem(rh,W(pan,.29,.035,0),GRAB)}}
  else if(t==='pour'){const water=mg.v===jug;r=water?'mjug':'mknob';atItem(rh,W(pourer,water?.22:.11,water?.12:.055,0),GRAB)}
  skinHands(r,l)}
+// уют: ковёр под столом, картина и полка с банками (стоят у стен, ходить не мешают)
+[[1.15,0x5a2a24],[.92,0x8a7048],[.7,0x4a2a26]].forEach(([r,c],i)=>{const m=mesh(new THREE.CircleGeometry(r,32),c,1.3,.006+i*.002,.3);m.rotation.x=-Math.PI/2});
+box(.9,.64,.04,0x3a2b1c,-1.6,1.9,3.98);box(.78,.52,.05,0x2d4a5a,-1.6,1.9,3.97);box(.78,.18,.052,0x1d3340,-1.6,1.73,3.969);box(.07,.26,.054,0xcfc9bb,-1.45,1.9,3.968);
+box(1.3,.05,.22,0x6d5236,1.2,1.75,3.9);[[.75,.2,0x8a8570],[1,.15,0x9c3b30],[1.3,.24,0x55706a],[1.62,.17,0xc9a13b]].forEach(([a,h,c])=>cyl(.075,.075,h,c,a,1.775+h/2,3.9));
+Detail(scene);
 const atmo=Atmo(scene,R,lampL,{windows:[[0,1.75,-4,2.1,1.2]]});
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
  if(running&&stage==='play'){

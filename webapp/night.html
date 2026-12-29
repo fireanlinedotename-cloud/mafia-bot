@@ -69,6 +69,7 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="/app/atmo.js?v=1"></script>
+<script src="/app/detail.js?v=1"></script>
 <script src="/app/hands.js?v=9"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -427,6 +428,11 @@ function mgHands(){hands.position.set(0,0,0);let r=null,l=null;const t=mg.type;
  else if(t==='horn'){r='mknob';atItem(rh,W(hornL,0,.48,.05),GRAB)}
  else if(t==='tear'){const e=env[mg.i];r='mpinch';l='mpinch';atItem(rh,W(e,.14,.02,.05),PINCH);atItem(lh,W(e,-.14,.02,.05),PINCHL)}
  skinHands(r,l)}
+// балки под потолком, бухта каната и спасательный круг у стены
+for(let i=0;i<8;i++){const g=spot(i*45+22,2.15);box(.14,.14,4.2,0x3a2b1c,0,3.33,0,g)}
+{const g=spot(112,3.9);for(let i=0;i<4;i++){const t=mesh(new THREE.TorusGeometry(.27-i*.012,.035,8,24),0x8a7048,0,.04+i*.055,0,0,g);t.rotation.x=Math.PI/2}}
+{const g=spot(155,4.16);mesh(new THREE.TorusGeometry(.3,.075,10,28),0xcfc9bb,0,2.05,0,0,g);for(let i=0;i<4;i++)mesh(new THREE.TorusGeometry(.3,.08,10,6,.35),0x9c3b30,0,2.05,0,0,g).rotation.z=i*Math.PI/2+.6}
+Detail(scene);
 const atmo=Atmo(scene,R,lampL,{exposure:.88,halo:1.5,windows:[45,270,180].map(d=>{const [a,b]=at(d,4.12);return[a,1.8,b,1.25,1.2]})});
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
  if(running){
