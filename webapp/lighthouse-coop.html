@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Последний маяк</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="assets.js?v=1"></script>
 <script src="vendor/three.min.js"></script>
 <script>window.THREE||document.write('<script src="vendor/three.min.js"><\/script>')</script>
 <script src="vendor/GLTFLoader.js"></script>
@@ -87,8 +88,7 @@ function initSound(){
  if(!AC)return;
  if(ac){ac.resume();return}
  ac=new AC();ac.resume();
- ['waves','steps','growl','generator'].forEach(n=>fetch('/app/'+n+'.mp3')
-  .then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
+ ['waves','steps','growl','generator'].forEach(n=>Assets.buf(n+'.mp3')
   .then(b=>ac.decodeAudioData(b,buf=>{snd[n]=buf;if(n==='waves'||n==='steps')snd[n+'G']=play(n,0,0,true)},()=>{}))
   .catch(()=>{}))}
 function play(n,vol,pan,loop){
@@ -112,7 +112,7 @@ function soundStep(now,walking){
 // настоящие модели; пока они грузятся (или не загрузились), видны простые фигуры
 function loadModel(name,size,axis,done){
  if(!THREE.GLTFLoader)return;
- new THREE.GLTFLoader().load('/app/'+name+'.glb',g=>{
+ Assets.model(name+'.glb',g=>{
   const o=g.scene,box=new THREE.Box3();o.updateMatrixWorld(true);
   // у модели с костями размер считаем по вершинам в текущей позе, иначе он неверный
   const v=new THREE.Vector3();

@@ -159,7 +159,7 @@ function load(done,fail){if(!canLoad())return;
  const give=()=>done(side=>build(model,side));
  if(model)return void give();if(failed)return void(fail&&fail());
  if(waiting.push([give,fail])>1)return;
- new THREE.GLTFLoader().load(MODEL,g=>{model=g;waiting.splice(0).forEach(w=>w[0]())},undefined,
+ Assets.model(MODEL,g=>{model=g;waiting.splice(0).forEach(w=>w[0]())},undefined,
   ()=>{failed=true;waiting.splice(0).forEach(w=>w[1]&&w[1]())})}
 // хваты: как согнуть кисть и где она относительно группы руки (в группе лежат и сами предметы)
 const E=[.7,-.55,.45]; // локоть вниз и в сторону: предплечья идут из нижних углов

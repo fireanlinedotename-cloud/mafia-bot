@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Предатель на корабле</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="assets.js?v=1"></script>
 <script src="vendor/three.min.js"></script>
 <script>window.THREE||document.write('<script src="vendor/three.min.js"><\/script>')</script>
 <script src="vendor/peerjs.min.js"></script>
@@ -350,7 +351,7 @@ function pick(id,b){const rand=()=>ROOMS[Math.floor(Math.random()*6)].c;
 // звук моря и шагов
 const AC=window.AudioContext||window.webkitAudioContext;let ac,gains={};
 function initSound(){if(!AC)return;if(ac)return ac.resume();ac=new AC();ac.resume();
- ['waves','steps','generator'].forEach(n=>fetch('/app/'+n+'.mp3').then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
+ ['waves','steps','generator'].forEach(n=>Assets.buf(n+'.mp3')
   .then(b=>ac.decodeAudioData(b,buf=>{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;s.loop=true;g.gain.value=n==='waves'?.3:0;if(n==='waves'){const l=ac.createBufferSource(),lg=ac.createGain(),f=ac.createBiquadFilter();l.buffer=buf;l.loop=true;l.playbackRate.value=2.4;f.type='highpass';f.frequency.value=900;lg.gain.value=0;l.connect(f);f.connect(lg);lg.connect(ac.destination);l.start();gains.leak=lg}s.connect(g);g.connect(ac.destination);s.start();gains[n]=g},()=>{})).catch(()=>{}))}
 
 let frames=0,fpsFrom=0,ratio=Math.min(devicePixelRatio,1.5);

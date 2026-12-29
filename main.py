@@ -1033,7 +1033,18 @@ def make_web_app() -> web.Application:
     async def index(_: web.Request) -> web.StreamResponse:
         return web.FileResponse(WEBAPP_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
+    async def cache_heavy(request: web.Request, response: web.StreamResponse) -> None:
+        # звуки и модели не перекачиваются при каждом заходе: трафик хостинга ограничен
+        path = request.path
+        if response.status not in (200, 206, 304) or not path.startswith("/app/"):
+            return
+        if path.startswith("/app/voice/"):  # имя записи уникально, она не меняется
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path.endswith((".mp3", ".glb")) or path.startswith("/app/vendor/"):
+            response.headers["Cache-Control"] = "public, max-age=604800"
+
     app = web.Application()
+    app.on_response_prepare.append(cache_heavy)
     app.router.add_get("/", health)
     app.router.add_get("/health", health_json)
     app.router.add_get("/app", index)
