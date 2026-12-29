@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Смотритель. Ночная смена</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="assets.js?v=1"></script>
+<script src="assets.js?v=1"></script><script src="her.js?v=1"></script>
 <script src="vendor/three.min.js"></script>
 <script>window.THREE||document.write('<script src="vendor/three.min.js"><\/script>')</script>
 <style>
@@ -150,6 +150,7 @@ function woman(){const g=new THREE.Group(),m=c=>new THREE.MeshBasicMaterial({col
  const arms=[-1,1].map(s=>{const a=new THREE.Group();a.position.set(s*.25,1.42,0);g.add(a);const c=new THREE.Mesh(new THREE.CylinderGeometry(.045,.03,.75,8),m(0x9fb4b4));c.position.y=-.35;a.add(c);return a});
  g.arms=arms;return g}
 const her=woman();her.position.set(1,0,-27);sea.add(her);
+HerModel(her,her.arms,null,.85,false);
 const beam=(()=>{const g=new THREE.ConeGeometry(3.2,34,24,1,true);g.translate(0,-17,0);g.rotateX(-Math.PI/2);const o=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xffe9a0,transparent:true,opacity:.13,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));o.position.set(0,9,4);sea.add(o);o.lookAt(SX+1,.5,-27);o.visible=false;return o})();
 
 // ---------- руки
