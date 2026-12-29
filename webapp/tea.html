@@ -67,7 +67,8 @@ body.mg #radio{bottom:auto;top:128px}
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="voice.js?v=6"></script>
 <script src="/app/atmo.js?v=1"></script>
-<script src="/app/hands.js?v=8"></script>
+<script src="/app/detail.js?v=1"></script>
+<script src="/app/hands.js?v=9"></script>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
@@ -162,7 +163,7 @@ const rh=hand2(1),lh=hand2(-1);
 const hammer=new THREE.Group();cyl(.017,.017,.24,0x8a6a45,0,0,0,hammer);box(.11,.05,.05,0x55595c,0,.12,0,hammer);hammer.position.set(0,.09,-.071);hammer.rotation.x=-.25;hammer.visible=false;rh.add(hammer);
 const held=new THREE.Group();cyl(.07,.09,.11,0xb9c0c4,0,0,0,held);mesh(new THREE.TorusGeometry(.06,.012,10,24,Math.PI),0x23282b,0,.055,0,0,held);held.position.set(-.02,-.06,-.1);held.visible=false;rh.add(held);
 let anim=null;const hands_=(type,d)=>{anim={type,t:0,d:d||.45}};
-const skinHands=Hands.dress(rh,lh,['r:rest','l:rest','r:kettle','r:hammer']);
+const skinHands=Hands.dress(rh,lh,['r:rest','l:rest','r:kettle','r:hammer','r:mknife','r:mpinch','l:mpress','r:mpan','r:mjug']);
 
 // сосуды в разрезе: видно, как набирается вода и чай
 function vessel(px,py,pz,r,h,c,face){const g=group(px,py,pz);
@@ -324,8 +325,8 @@ function play2(type,view,hint,btn,extra){mg=Object.assign({type,view,k:0,n:0,t:0
  $('mgh').textContent=hint;$('mgh').style.display='block';$('hold').style.display=btn?'block':'none';$('hold').textContent=btn||'';cam.fov=60;cam.updateProjectionMatrix()}
 function stopMg(){mg=null;holding=false;document.body.classList.remove('mg');$('mgh').style.display=$('hold').style.display=$('meter').style.display='none';
  pourer.visible=stream.visible=match.visible=false;cam.fov=72;cam.updateProjectionMatrix()}
-function fillWater(){jug.visible=true;level(jug,0);play2('pour',[[-3.05,1.55,-.9],[-3.9,1.14,-.9]],'Держи, чтобы лить. Отпусти у зелёной метки.','Держать: лить',{v:jug,speed:.27,done:()=>{jug.visible=false;T.water=true;held.visible=true;radio(M('Во. Ровно по метку. Неси на плиту.'))}})}
-function pourCup(i){const c=cups[i];play2('pour',[[c.position.x,1.3,c.position.z+.55],[c.position.x,.98,c.position.z]],i?'Теперь себе.':'Сначала Матвеичу. Не перелей.','Держать: лить',{v:c,speed:.36,done:()=>{if(i===0)pourCup(1);else{T.poured=true;sitDown()}}})}
+function fillWater(){jug.visible=true;level(jug,0);play2('pour',[[-2.88,1.66,-.9],[-3.9,1.24,-.9]],'Держи, чтобы лить. Отпусти у зелёной метки.','Держать: лить',{v:jug,speed:.27,done:()=>{jug.visible=false;T.water=true;held.visible=true;radio(M('Во. Ровно по метку. Неси на плиту.'))}})}
+function pourCup(i){const c=cups[i];play2('pour',[[c.position.x,1.36,c.position.z+.85],[c.position.x,1.07,c.position.z]],i?'Теперь себе.':'Сначала Матвеичу. Не перелей.','Держать: лить',{v:c,speed:.36,done:()=>{if(i===0)pourCup(1);else{T.poured=true;sitDown()}}})}
 function strikeMatch(){match.visible=true;match.position.set(-3.95,1.08,-2.6);play2('match',[[-3.3,1.5,-2.6],[-4.3,.98,-2.6]],'Чиркни: резко проведи пальцем по экрану.')}
 function cutBread(){bread.visible=true;play2('bread',[[.7,1.55,.85],[.72,.9,.2]],'Режь: проводи пальцем сверху вниз.')}
 function fryEggs(){pan.visible=true;eggs.forEach(e=>{e.visible=false;e.white.material.color.setHex(0xf4f0e6)});play2('eggs',[[-3.5,1.6,-2.6],[-4.1,.9,-2.6]],'Разбей два яйца.','Разбить яйцо')}
@@ -345,7 +346,7 @@ addEventListener('pointerup',()=>holding=false);addEventListener('pointercancel'
 function mgStep(dt){
  cam.position.copy(V(mg.view[0]));cam.lookAt(V(mg.view[1]));const m=$('meter');
  if(mg.type==='pour'){const v=mg.v,p=v.position,top=p.y+v.h+.2,space=holding||keys.Space;
-  pourer.visible=true;pourer.position.set(p.x,top+.04,p.z);pourer.rotation.z+=((space?.7:0)-pourer.rotation.z)*.25;
+  pourer.visible=true;pourer.rotation.order='YXZ';pourer.rotation.y=v===jug?0:-.3;pourer.position.set(p.x,top+.04,p.z);pourer.rotation.z+=((space?.7:0)-pourer.rotation.z)*.25;
   if(space){mg.k+=dt*mg.speed;mg.t-=dt;if(mg.t<0){mg.t=.09;hiss(700+mg.k*1600,'bandpass',.14,.11)}}
   const surf=p.y+Math.min(1,mg.k)*v.h;stream.visible=space;stream.position.set(p.x,(top+surf)/2,p.z);stream.scale.y=top-surf;
   level(v,mg.k);
@@ -469,6 +470,23 @@ const SOLID=[[-4.3,-2.6,1.1,.8],[-4.4,-.9,.85,.85],[1.3,.2,1.8,1.1],[4.2,2.4,1.5
 const blocked=(a,b)=>Math.abs(a)>4.65||Math.abs(b)>3.65||SOLID.some(s=>Math.abs(a-s[0])<s[2]/2+.25&&Math.abs(b-s[1])<s[3]/2+.25);
 
 let last=performance.now();
+// кисть ставится так, чтобы её точка хвата G легла на точку предмета в мире
+function atItem(h,P,G,ry,rx){cam.updateMatrixWorld();h.rotation.set(rx||0,ry||0,0);
+ h.position.copy(cam.worldToLocal(P.clone())).sub(new THREE.Vector3(...G).applyEuler(h.rotation))}
+const W=(o,x,y,z)=>{o.updateMatrixWorld(true);return o.localToWorld(new THREE.Vector3(x||0,y||0,z||0))};
+const GRAB=[0,0,-.06],PINCH=[-.03,-.045,-.095],PINCHL=[.03,-.045,-.095];
+// руки в мини-играх: каждая держится за то, чем работаешь
+function mgHands(){hands.position.set(0,0,0);let r=null,l=null;const t=mg.type;
+ if(t==='match'){r='mpinch';atItem(rh,W(match,0,0,.095),PINCH)}
+ else if(t==='bread'){r='mknife';atItem(rh,W(knife,0,.005,.17),GRAB);l='mpress';atItem(lh,W(loaf,-.09,.09,.02),[0,-.02,-.09])}
+ else if(t==='eggs'){if(mg.n<2){r='mpinch';atItem(rh,W(pan,mg.n?.11:-.04,.16,mg.n?.08:-.02),PINCH)}else{r='mpan';atItem(rh,W(pan,.29,.035,0),GRAB)}}
+ else if(t==='pour'){const water=mg.v===jug;r=water?'mjug':'mknob';atItem(rh,W(pourer,water?.22:.11,water?.12:.055,0),GRAB)}
+ skinHands(r,l)}
+// уют: ковёр под столом, картина и полка с банками (стоят у стен, ходить не мешают)
+[[1.15,0x5a2a24],[.92,0x8a7048],[.7,0x4a2a26]].forEach(([r,c],i)=>{const m=mesh(new THREE.CircleGeometry(r,32),c,1.3,.006+i*.002,.3);m.rotation.x=-Math.PI/2});
+box(.9,.64,.04,0x3a2b1c,-1.6,1.9,3.98);box(.78,.52,.05,0x2d4a5a,-1.6,1.9,3.97);box(.78,.18,.052,0x1d3340,-1.6,1.73,3.969);box(.07,.26,.054,0xcfc9bb,-1.45,1.9,3.968);
+box(1.3,.05,.22,0x6d5236,1.2,1.75,3.9);[[.75,.2,0x8a8570],[1,.15,0x9c3b30],[1.3,.24,0x55706a],[1.62,.17,0xc9a13b]].forEach(([a,h,c])=>cyl(.075,.075,h,c,a,1.775+h/2,3.9));
+Detail(scene);
 const atmo=Atmo(scene,R,lampL,{windows:[[0,1.75,-4,2.1,1.2]]});
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
  if(running&&stage==='play'){
@@ -493,12 +511,13 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  cam.position.set(x,T.step==='talk'?1.35:1.6,z);cam.rotation.set(pitch,yaw,0);
  if(running&&stage==='play'){if(cs)cutStep(dt);else if(mg)mgStep(dt)}
  // руки: покачиваются, тянутся, бьют
- hands.visible=running&&stage==='play'&&!cs&&!mg&&T.step!=='talk';
+ hands.visible=running&&stage==='play'&&!cs&&(!!mg||T.step!=='talk');
  rh.position.set(.2,-.27+Math.sin(now/700)*.004,-.52);lh.position.set(-.2,-.27+Math.sin(now/700+1)*.004,-.52);rh.rotation.set(.15,.12,0);
  if(anim){anim.t+=dt;const k=anim.t/anim.d,a=Math.sin(Math.min(1,k)*Math.PI);
   if(anim.type==='hit'){rh.position.y+=k<.5?a*.14:0;rh.position.z-=k>.5?a*.14:0;rh.rotation.x=k<.5?a*.9:-a*.5}else{rh.position.z-=a*.22;rh.position.x-=a*.1;rh.position.y+=a*.08}
   if(k>=1)anim=null}
- skinHands(held.visible?'kettle':hammer.visible?'hammer':'rest','rest');Hands.fit(cam,hands,rh,lh,.2,.66);
+ if(mg){held.visible&&(held.userData.back=true,held.visible=false);hammer.visible=false;mgHands()}
+ else{if(held.userData.back){held.userData.back=false;held.visible=true}skinHands(held.visible?'kettle':hammer.visible?'hammer':'rest','rest');Hands.fit(cam,hands,rh,lh,.2,.66)}
  // чайник: пустой у плиты, в руках, на огне
  kettle.visible=!(T.has&&!T.put);kettle.position.x=pan.visible?-4.62:-4.3;if(T.lit&&(T.step==='radio'||T.step==='window'))kettle.position.x=-4.3+Math.sin(now/40)*.006;
  ring.material.emissive.setHex(T.lit&&['radio','food','window'].includes(T.step)?0xa02a08:0);

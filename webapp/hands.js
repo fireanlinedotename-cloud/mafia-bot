@@ -34,9 +34,9 @@ const SLEEVE=[[.064,.0318],[.069,.0372],[.076,.0398],[.084,.039],[.1,.04],[.14,.
 function arm(){
  const g=new THREE.Group(),sm=toon(CLOTH);sm.side=THREE.DoubleSide;
  const M=[toon(SKIN),line(false,LINE),sm,line(false,LINE*.7)].map(m=>new THREE.Mesh(new THREE.BufferGeometry(),m));g.add(...M);
- g.shape=(back,elbow,up)=>{const p0=V3(0,0,0).addScaledVector(back,-.004),p1=back.clone().multiplyScalar(.045),p2=p1.clone().addScaledVector(elbow,.085),p3=p2.clone().addScaledVector(elbow,.24),
+ g.shape=(back,elbow,up,long)=>{const slv=long?SLEEVE.slice(0,-1).concat([[.6,.062],[1.7,.095]]):SLEEVE;const p0=V3(0,0,0).addScaledVector(back,-.004),p1=back.clone().multiplyScalar(.045),p2=p1.clone().addScaledVector(elbow,.085),p3=p2.clone().addScaledVector(elbow,long?1.6:.24),
    c=new THREE.CubicBezierCurve3(p0,p1,p2,p3);
-  [tube(c,up,FORE,1.12,.8),tube(c,up,FORE,1.12,.8,.028),tube(c,up,SLEEVE,1.08,.92),tube(c,up,SLEEVE,1.08,.92)].forEach((geo,i)=>{M[i].geometry.dispose();M[i].geometry=geo;M[i].frustumCulled=false})};
+  [tube(c,up,FORE,1.12,.8),tube(c,up,FORE,1.12,.8,.028),tube(c,up,slv,1.08,.92),tube(c,up,slv,1.08,.92)].forEach((geo,i)=>{M[i].geometry.dispose();M[i].geometry=geo;M[i].frustumCulled=false})};
  return g}
 
 // ложбинки между костяшками и чуть более светлые вершины самих костяшек: красим вершины в позе покоя
@@ -144,9 +144,9 @@ function build(gltf,side){
  return Object.assign(k,{group:g,mirror,fore,
   // поставить: где запястье, куда смотрит предплечье (к локтю)
   // предплечье выходит из запястья по линии кисти и заворачивает к локтю; плоская сторона — по ладони
-  place(pos,elbow){g.position.set(...pos);const hv=v=>{v.applyQuaternion(k.hand.quaternion);v.x*=side;return v};
+  place(pos,elbow,long){g.position.set(...pos);const hv=v=>{v.applyQuaternion(k.hand.quaternion);v.x*=side;return v};
    const back=hv(V3(0,0,1)),e=V3(...elbow).normalize().multiplyScalar(.55).addScaledVector(back,.45).normalize();
-   fore.shape(back.clone().lerp(e,.3).normalize(),e,hv(V3(0,1,0)))},
+   fore.shape(back.clone().lerp(e,.3).normalize(),e,hv(V3(0,1,0)),long)},
   // повернуть кисть: вектор локальный a -> A, локальный b -> B (в системе правой руки)
   orient(a,A,b,B){const basis=(u,v)=>{const x=V3(...u).normalize(),y=V3(...v);y.addScaledVector(x,-y.dot(x)).normalize();return new THREE.Matrix4().makeBasis(x,y,V3().crossVectors(x,y))};
    k.hand.quaternion.setFromRotationMatrix(basis(A,B).multiply(basis(a,b).invert()))}})}
@@ -170,9 +170,17 @@ function fist(h,r){const axis=V3(-1,0,0),mid=V3(0,-.031,-.064);
  const sdf=p=>{const d=p.clone().sub(mid);return d.addScaledVector(axis,-d.dot(axis)).length()-r};
  ['index','middle','ring','pinky'].forEach((f,i)=>h.wrap(f,sdf,[.03,0,-.02,-.05][i]));h.wrapThumb(mid,axis,r)}
 // thumbDir: куда в игре смотрит конец рукояти со стороны большого пальца, palm: куда смотрит ладонь, at: точка хвата
-function hold(h,r,thumbDir,palm,at,elbow){fist(h,r);h.orient([-1,0,0],thumbDir,[0,-1,0],palm);
- const m=V3(0,-.031,-.064).applyQuaternion(h.hand.quaternion);m.x*=h.mirror.scale.x;h.place([at[0]-m.x,at[1]-m.y,at[2]-m.z],elbow)}
+function hold(h,r,thumbDir,palm,at,elbow,long){fist(h,r);h.orient([-1,0,0],thumbDir,[0,-1,0],palm);
+ const m=V3(0,-.031,-.064).applyQuaternion(h.hand.quaternion);m.x*=h.mirror.scale.x;h.place([at[0]-m.x,at[1]-m.y,at[2]-m.z],elbow,long)}
+// мини-игры: предмет далеко от камеры, поэтому рука длинная и приходит из нижнего края кадра
+const DOWN=s=>[.42*s,-.86,.28];
+const reach=(r,thumbDir)=>(h,s)=>hold(h,r,thumbDir,[0,-1,0],[0,0,-.06],DOWN(s),true);
 const POSES={
+ mknife:reach(.017,[-.4,0,-.92]),mknob:reach(.02,[-1,0,0]),mpan:reach(.015,[-.25,0,-.97]),mjug:reach(.012,[-.3,.45,-.84]),
+ mpinch:(h,s)=>{h.curl('index',[.55,.75,.45],.05);['middle','ring','pinky'].forEach((f,i)=>h.curl(f,[1.05+i*.1,1.3,.8],-.02*i));h.wrapThumb(V3(-.03,-.045,-.09),V3(-1,0,0),.002);
+  h.hand.rotation.set(-.25,.25,-.3);h.place([0,0,0],DOWN(s),true)},
+ mpress:(h,s)=>{['index','middle','ring','pinky'].forEach((f,i)=>h.curl(f,[.05,.18,.12],[.07,.02,-.04,-.1][i]));h.thumb(h.restThumb().map(v=>v.toArray()));
+  h.hand.rotation.set(-.2,.1,-.1);h.place([0,0,.02],DOWN(s),true)},
  rest:(h,s)=>{relaxed(h);h.hand.rotation.set(.05,.04,-.42);h.place([0,0,.03],[E[0]*s,E[1],E[2]])},
  rag:(h,s)=>{['index','middle','ring','pinky'].forEach((f,i)=>h.curl(f,[.02,.06,.05],[.07,.02,-.04,-.1][i]));h.thumb(h.restThumb().map(v=>v.toArray()));
   h.hand.rotation.set(-.02,.04,-.04);h.place([0,0,.02],[E[0]*s,E[1],E[2]])},
