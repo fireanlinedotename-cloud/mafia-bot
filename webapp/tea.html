@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Смотритель. Чай</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="assets.js?v=1"></script>
 <script src="vendor/three.min.js"></script>
 <script>window.THREE||document.write('<script src="vendor/three.min.js"><\/script>')</script>
 <style>
@@ -65,10 +66,10 @@ body.mg #radio{bottom:auto;top:128px}
 <div id="end"><h1>Это ветер</h1><p>Глава 2 пройдена.</p><p id="etext" style="max-width:320px"></p><button onclick="location.href='/app/night.html'">Глава 3. «Ночная смена»</button><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
-<script src="voice.js?v=7"></script>
+<script src="voice.js?v=8"></script>
 <script src="/app/atmo.js?v=1"></script>
 <script src="/app/detail.js?v=1"></script>
-<script src="/app/hands.js?v=9"></script>
+<script src="/app/hands.js?v=10"></script>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
@@ -208,8 +209,7 @@ function initSound(){
  ac=new AC();ac.resume();
  noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
  rainGain=hiss(3200,'highpass',.035,0,true);
- ['waves'].forEach(n=>fetch('/app/'+n+'.mp3')
-  .then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
+ ['waves'].forEach(n=>Assets.buf(n+'.mp3')
   .then(b=>ac.decodeAudioData(b,buf=>{snd[n]=buf;snd.wavesG=play(n,.12,0,true)},()=>{}))
   .catch(()=>{}))}
 function hiss(freq,type,vol,dur,loop,delay){

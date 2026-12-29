@@ -1,7 +1,7 @@
 // озвучка Матвеича: записи fish.audio (голос «Дед»), по одной на реплику.
 // Не загрузилась ни та ни другая или реплики нет в списке — играет прежнее «бубнение».
 window.VO=(()=>{
-// записи лежат в самой игре (webapp/voice/); ссылка fish.audio только запасная
+// записи лежат в самой игре (webapp/voice/) и на зеркале; ссылка fish.audio только запасная
 const BASE='voice/',SPARE='https://platform.r2.fish.audio/tasks/',WAIT=3500;
 const LINES={
  'Матвеич я. Смотритель. Временный. Тридцать первый год временный.':'2026-12-27/649caaedd1d74ad1a05da9bfee9df095',
@@ -120,6 +120,8 @@ const LINES={
  'Смена сдана. Чайник поставь.':'2026-12-29/8b74472c02344cb297800b8bad9d86b9',
  'Малой. Лодка у причала ещё стоит?':'2026-12-29/e11db8b7a5c14781ad3e30a29ed7e8dc',
 };
+// по очереди: бесплатное зеркало, сервер игры, fish.audio
+const voiceBases=()=>[...(Assets.down?[]:[Assets.MIRROR+BASE]),BASE,SPARE];
 const SILENT='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
 const el=new Audio();let on=false,token=0;
 // телефон разрешает звук только после касания
@@ -138,7 +140,7 @@ function plan(t){
  return null}
 // «имя»: вместо имени игрока звучит искажённый звук (name.mp3, сделан автором игры)
 let nameBuf=null,nameSrc=null,timer=0;
-function loadName(ac){return nameBuf||(nameBuf=fetch('name.mp3?v=2').then(r=>r.ok?r.arrayBuffer():Promise.reject())
+function loadName(ac){return nameBuf||(nameBuf=Assets.buf('name.mp3?v=2')
  .then(a=>new Promise((ok,no)=>ac.decodeAudioData(a,ok,no))).catch(e=>{nameBuf=null;throw e}))}
 function playName(ac,my,then){loadName(ac).then(buf=>{if(my!==token)return;const s=ac.createBufferSource();s.buffer=buf;s.connect(ac.destination);
  s.onended=()=>{if(my===token&&then)then()};s.start();nameSrc=s}).catch(()=>{if(my===token&&then)then()})}
@@ -148,19 +150,21 @@ function say(t,ac){stop();const steps=plan(t);if(!steps)return;const my=token;
  function step(){if(my!==token)return;const id=steps[i++];
   if(!id){on=false;return}
   if(id==='name'){if(!ac)return step();named=true;return playName(ac,my,step)}
-  let failed=false,spare=false,wait=0;
+  let failed=false,wait=0;
+  const bases=voiceBases(),used=[bases.shift()];
   // запись не пошла: «имя» всё равно прозвучит, когда допечатается строка
   const fail=()=>{if(my!==token||failed)return;clearTimeout(wait);
-   if(!spare){spare=true;return load(SPARE)}
+   if(used[0].startsWith('http')&&used[0]!==SPARE)Assets.down=true; // зеркало молчит: дальше берём с сервера игры
+   if(bases.length){used[0]=bases.shift();return load(used[0])}
    failed=true;on=false;el.onended=el.onerror=null;el.pause();if(!named){named=true;timer=setTimeout(()=>playName(ac,my),t.length*55)}};
   // молчащий сервер не должен оставлять тишину: не заиграло вовремя — дальше по списку
   function load(base){const src=base+id+'.mp3';el.src=src;
    clearTimeout(wait);wait=timer=setTimeout(()=>{if(my===token)fail()},WAIT);
    el.play().catch(e=>{if(e&&e.name!=='AbortError'&&el.getAttribute('src')===src)fail()})}
-  on=true;el.onplaying=()=>clearTimeout(wait);el.onended=()=>{clearTimeout(wait);step()};el.onerror=fail;load(BASE)}
+  on=true;el.onplaying=()=>clearTimeout(wait);el.onended=()=>{clearTimeout(wait);step()};el.onerror=fail;load(used[0])}
  step()}
 // следующую реплику подгружаем заранее, чтобы не было паузы
 const early=new Audio();early.preload='auto';
-function preload(t){const id=t&&(plan(t)||[])[0];if(id&&id!=='name'){early.src=BASE+id+'.mp3';early.load()}}
+function preload(t){const id=t&&(plan(t)||[])[0];if(id&&id!=='name'){early.src=voiceBases()[0]+id+'.mp3';early.load()}}
 return{say,stop,plan,preload,lines:LINES,get speaking(){return on}};
 })();

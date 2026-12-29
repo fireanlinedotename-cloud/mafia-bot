@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Смотритель</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="assets.js?v=1"></script>
 <script src="vendor/three.min.js"></script>
 <script>window.THREE||document.write('<script src="vendor/three.min.js"><\/script>')</script>
 <script src="vendor/GLTFLoader.js"></script>
@@ -224,8 +225,7 @@ function initSound(){
  ac=new AC();ac.resume();
  noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
  rainGain=hiss(3200,'highpass',.035,0,true);
- ['waves','steps','growl','generator'].forEach(n=>fetch('/app/'+n+'.mp3')
-  .then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()})
+ ['waves','steps','growl','generator'].forEach(n=>Assets.buf(n+'.mp3')
   .then(b=>ac.decodeAudioData(b,buf=>{snd[n]=buf;if(n==='waves'||n==='steps')snd[n+'G']=play(n,0,0,true)},()=>{}))
   .catch(()=>{}))}
 function hiss(freq,type,vol,dur,loop,delay){
@@ -245,9 +245,9 @@ function play(n,vol,pan,loop){
 
 </script>
 <script src="vendor/SkeletonUtils.js"></script>
-<script src="voice.js?v=7"></script>
+<script src="voice.js?v=8"></script>
 <script src="/app/detail.js?v=1"></script>
-<script src="/app/hands.js?v=9"></script>
+<script src="/app/hands.js?v=10"></script>
 <script src="/app/lighthouse-hands.js?v=7"></script>
 <script>
 // рация: буквы появляются по одной под голос, дальше только по нажатию
@@ -298,7 +298,7 @@ function talk(dt){
 // настоящие модели; пока они грузятся (или не загрузились), видны простые фигуры
 function loadModel(name,size,axis,done){
  if(!THREE.GLTFLoader)return;
- new THREE.GLTFLoader().load('/app/'+name+'.glb',g=>{
+ Assets.model(name+'.glb',g=>{
   const o=g.scene,box=new THREE.Box3();o.updateMatrixWorld(true);
   // у модели с костями размер считаем по вершинам в текущей позе, иначе он неверный
   const v=new THREE.Vector3();
