@@ -85,7 +85,7 @@ def head_sdf(p):
         for dy,rad in ((.0125,.0050),(-.0125,.0036)):                    # веки
             d=smin(d,cap((s*.031,.014,.133),(s*.054,.014+dy,.146),rad*.7,rad)(q),.007)
             d=smin(d,cap((s*.054,.014+dy,.146),(s*.078,.015,.129),rad,rad*.7)(q),.007)
-    d=smin(d,cap((0,-.09,-.028),(0,-.25,-.048),.061,.050)(q),.05)  # шея
+    d=smin(d,cap((0,-.09,-.028),(0,-.25,-.048),.061,.045)(q),.05)  # шея
     return d
 def make_head():
     m=mesh(head_sdf,HC+V(-.19,-.33,-.21),HC+V(.19,.24,.21),.0038,12000)
@@ -248,55 +248,69 @@ def push(P,off):
         P=P+g*np.maximum(off-d,0)[:,None]
     return P
 def ribbon(P,w,col):
-    n=len(P); T=np.gradient(P,axis=0); T/=np.linalg.norm(T,axis=1)[:,None]
-    out=P-V(0,0,0); out[:,1]=0; out/=np.maximum(np.linalg.norm(out,axis=1),1e-9)[:,None]
+    n=len(P); T=np.gradient(P,axis=0); T/=np.maximum(np.linalg.norm(T,axis=1),1e-9)[:,None]
+    out=P-V(0,0,HC[2]); out[:,1]=np.where(P[:,1]>HC[1],P[:,1]-HC[1],0)
+    out/=np.maximum(np.linalg.norm(out,axis=1),1e-9)[:,None]
     B=np.cross(T,out); B/=np.maximum(np.linalg.norm(B,axis=1),1e-9)[:,None]
-    W=w*np.clip(1.15-np.linspace(0,1,n)**2,.05,1)
-    L=P-B*W[:,None]; M=P+out*(W*.45)[:,None]; R=P+B*W[:,None]
-    v=np.concatenate([L,M,R]); f=[]
+    W=w*np.clip(1.1-np.linspace(0,1,n)**2.2,.08,1)
+    v=np.stack([P-B*W[:,None],P+B*W[:,None]],1).reshape(-1,3)
+    f=[]
     for i in range(n-1):
-        for a,b in ((0,n),(n,2*n)):
-            f+=[[a+i,b+i,b+i+1],[a+i,b+i+1,a+i+1]]
-    c=np.concatenate([np.tile(col*.6,(n,1)),np.tile(col*1.25,(n,1)),np.tile(col*.6,(n,1))])
+        a=2*i; f+=[[a,a+1,a+3],[a,a+3,a+2]]
+    # мокрый блик кольцом по макушке, кончики чуть светлее
+    sheen=np.exp(-((P[:,1]-(HC[1]+.135))/.028)**2)*.9+np.exp(-((P[:,1]-1.66)/.05)**2)*.25+.2*np.linspace(0,1,n)**2
+    c=np.repeat(col*(1+sheen)[:,None],2,axis=0)
     return v,np.array(f),c
+CC=HC+V(0,.045,-.022); CR=V(.160,.180,.178)          # «кожа головы», по которой лежат волосы
 def make_hair():
     Vs,Fs,Cs=[],[],[]; base=0
     def add(v,f,c):
         nonlocal base
         Vs.append(v);Fs.append(f+base);Cs.append(c);base+=len(v)
-    crown=HC+V(0,.205,-.01)
-    def strand(phi,end_y,off,w,part=0,curl=0,shade=1):
-        # phi: 0 = лицо, pi = затылок
-        N=24
-        t=np.linspace(0,1,N)
-        sh=np.sin(phi); ch=np.cos(phi)
-        x=sh*np.minimum(t*3.2,1)*.168 + part*(1-np.minimum(t*3,1))*.02
-        z=ch*np.minimum(t*3.2,1)*.178-.01
-        y=np.where(t<.3,.205-(t/.3)**2*.19,.015-(t-.3)/.7*(2.035-end_y))
-        x=x*(1+np.clip(t-.45,0,1)*.45)+np.sin(t*9+phi*5)*curl*t
-        z=z*(1-np.clip(t-.4,0,1)*.25)+np.cos(t*7+phi*3)*curl*t
-        P=push(np.column_stack([x,y,z])+V(0,HC[1],HC[2]),off)
-        P[1:-1]=(P[:-2]+2*P[1:-1]+P[2:])/4
-        add(*ribbon(P,w,V(13,19,24)*shade*(1+.25*rng.random())))
-    for i in range(130):
-        phi=rng.uniform(.78,2*np.pi-.90)
+    unit=lambda d:d/np.linalg.norm(d)
+    def clump(phi,end_y,off,n=5,w=.0045,spread=.014,curl=.008,shade=1):
+        # пучок прядей: от пробора по голове вниз; у корней шире, к кончикам слипается. phi: 0 = лицо, pi = затылок
+        root=unit(V(.0,1,.95*np.cos(phi)+rng.uniform(-.12,.12)))
+        side=unit(V(np.sin(phi),.05,np.cos(phi)))
+        om=np.arccos(np.clip(root@side,-1,1))
+        t1=np.linspace(0,1,8)
+        arc=np.array([(np.sin((1-t)*om)*root+np.sin(t*om)*side)/np.sin(om) for t in t1])
+        top=CC+arc*(CR+off*np.clip(t1*2.5,0,1)[:,None]-.002*(1-t1)[:,None])
+        t2=np.linspace(0,1,13)[1:]
+        x0,y0,z0=top[-1]
+        fall=np.column_stack([x0*(1+.28*t2)+np.sin(t2*5+phi*3)*curl*t2, y0+(end_y-y0)*t2, HC[2]+(z0-HC[2])*(1-.22*t2)+np.cos(t2*4+phi*2)*curl*t2])
+        # локон изгибается и уходит в сторону, чем ниже, тем сильнее
+        drift=rng.normal(0,.03,2); ph=rng.uniform(0,7)
+        fall[:,0]+=drift[0]*t2**1.5+np.sin(t2*9+ph)*.011*t2
+        fall[:,2]+=drift[1]*t2**1.5*.5+np.cos(t2*7+ph)*.008*t2
+        C=np.concatenate([top,fall]); N=len(C); t=np.linspace(0,1,N)[:,None]
+        col=V(12,18,23)*shade*(1+.3*rng.random())
+        for k in range(n):
+            d=rng.normal(size=3)*spread*(.6,.25,.6)
+            P=C+d*np.clip(1-t*1.2,.04,1)*np.clip(t*3,.1,1)*1.25
+            P[:,1]+=rng.uniform(-.05,.05)*t[:,0]**2
+            P=push(P,off*rng.uniform(.5,1))
+            P[1:-1]=(P[:-2]+2*P[1:-1]+P[2:])/4
+            add(*ribbon(P,w*rng.uniform(.6,1.25),col*rng.uniform(.85,1.2)))
+    for i in range(84):                       # основная масса: лицо открыто от -0.8 до 0.3
+        phi=.35+(2*np.pi-.85-.35)*(i+rng.random())/84
         back=abs(phi-np.pi)<1.3
-        strand(phi,rng.uniform(1.05,1.55) if back else rng.uniform(1.25,1.75),rng.uniform(.003,.022),rng.uniform(.008,.019),curl=rng.uniform(.0,.014))
-    # пробор и пряди поперёк лица: правый глаз виден, левый почти закрыт
-    for phi in np.linspace(.34,.78,12):
-        strand(phi+rng.uniform(-.03,.03),rng.uniform(1.45,1.8),rng.uniform(.006,.016),rng.uniform(.005,.012),curl=.006)
-    for phi in np.linspace(-.92,-.70,8):
-        strand(phi,rng.uniform(1.4,1.75),rng.uniform(.006,.016),rng.uniform(.006,.012),curl=.006)
-    for phi in (.27,-.60):   # тонкие прядки у лица
-        strand(phi,rng.uniform(1.62,1.75),.012,.003,curl=.008,shade=1.2)
+        clump(phi,rng.uniform(.98,1.62) if back else rng.uniform(1.18,1.82),rng.uniform(.003,.022),n=6 if i%3 else 4,spread=.017)
+    for phi in np.linspace(.22,.72,7):        # завеса на левом глазу
+        clump(phi+rng.uniform(-.03,.03),rng.uniform(1.45,1.78),rng.uniform(.007,.017),n=4,w=.0034,spread=.012)
+    for phi in np.linspace(-.95,-.72,5):      # пряди у открытой щеки
+        clump(phi,rng.uniform(1.42,1.72),rng.uniform(.006,.014),n=4,w=.004,spread=.009)
+    for phi,y in ((.10,1.70),(-.55,1.80),(.27,1.60)):   # отдельные прилипшие волоски
+        clump(phi,y,.008,n=2,w=.0014,spread=.006,shade=1.3)
     v=np.concatenate(Vs);f=np.concatenate(Fs);c=np.concatenate(Cs)
     hair=paint(trimesh.Trimesh(v,f,process=False),c)
     def cap_(p):
-        d=ell(HC+V(0,.045,-.022),(.160,.180,.178))(p)
-        face=ell(HC+V(0,-.05,.14),(.108,.180,.135))(p)
+        d=ell(CC,CR-.004)(p)
+        face=ell(HC+V(0,-.05,.14),(.112,.170,.140))(p)
         return smax(smax(d,-face,.012),(HC[1]-.07)-p[:,1],.02)
     cp=mesh(cap_,HC+V(-.19,-.11,-.23),HC+V(.19,.26,.19),.007,1800)
-    paint(cp,V(11,17,22)*(1+.3*noise(cp.vertices*V(5,1,5),12,9))[:,None])
+    q=cp.vertices
+    paint(cp,V(11,17,22)*(1+.3*noise(q*V(5,1,5),12,9)+.7*np.exp(-((q[:,1]-(HC[1]+.135))/.028)**2))[:,None])
     return trimesh.util.concatenate([cp,hair])
 
 if __name__=='__main__':
