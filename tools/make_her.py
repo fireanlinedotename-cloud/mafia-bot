@@ -63,7 +63,7 @@ def skincol(m,occ,seed):
     return (c-vein[:,None]*V(38,30,8))*occ[:,None]
 
 # ---------- голова
-def head_sdf(p):
+def head_sdf(p,sockets=True):
     q=p-HC
     def E(c,r): return ell(c,r)(q)
     d=E((0,.035,-.015),(.150,.175,.165))
@@ -71,42 +71,170 @@ def head_sdf(p):
     d=smin(d,E((0,-.142,.088),(.034,.028,.038)),.04)         # подбородок
     for s in (-1,1):
         d=smin(d,E((s*.070,-.040,.096),(.038,.028,.034)),.05) # скулы
-        d=smax(d,-E((s*.056,.014,.165),(.036,.024,.040)),.025) # глазницы
-        d=smax(d,-E((s*.108,-.096,.110),(.022,.036,.030)),.05)  # впалые щёки
+        d=smax(d,-E((s*.056,.014,.172),(.036,.026,.040)),.03) # глазницы
     for s in (-1,1): d=smin(d,cap((s*.080,.044,.116),(s*.022,.046,.142),.008,.010)(q),.035)
     d=smin(d,cap((0,.030,.140),(0,-.042,.168),.008,.012)(q),.018)  # нос
     for s in (-1,1): d=smin(d,E((s*.012,-.045,.155),(.010,.009,.011)),.012)
-    d=smin(d,cap((-.030,-.092,.140),(0,-.088,.156),.0045,.0085)(q),.010)  # губы
-    d=smin(d,cap((.030,-.092,.140),(0,-.088,.156),.0045,.0085)(q),.010)
-    d=smin(d,E((0,-.107,.140),(.026,.011,.014)),.010)
-    d=smax(d,-cap((-.032,-.099,.162),(.032,-.099,.162),.0042,.0042)(q),.004) # приоткрытый рот
-    for s in (-1,1):
-        d=smax(d,-E((s*.054,.014,.142),(.023,.0135,.022)),.003)          # разрез глаза
-        for dy,rad in ((.0125,.0050),(-.0125,.0036)):                    # веки
-            d=smin(d,cap((s*.031,.014,.133),(s*.054,.014+dy,.146),rad*.7,rad)(q),.007)
-            d=smin(d,cap((s*.054,.014+dy,.146),(s*.078,.015,.129),rad,rad*.7)(q),.007)
+    d=smin(d,E((0,-.094,.128),(.046,.032,.028)),.03)         # подложка под губы (сами губы отдельно)
+    for s in (-1,1) if sockets else ():          # сквозной вырез под веки: их сетка закрывает его целиком
+        oval=(np.hypot((q[:,0]-s*EX)/.0295,(q[:,1]-EY-.001)/.0230)-1)*.0230
+        d=np.maximum(d,-np.maximum(oval,.085-q[:,2]))   # гнездо под глаз (веки отдельно)
     d=smin(d,cap((0,-.09,-.028),(0,-.25,-.048),.061,.045)(q),.05)  # шея
     return d
+def face_colors(q,p,occ):
+    """цвет кожи лица: q относительно центра головы, p — в мире. Общий для головы, век и губ, чтобы не было швов"""
+    c=SKIN*(1+.04*noise(p,14,5))[:,None]
+    vein=np.clip(1-np.abs(noise(p,26,6))*7,0,1)*np.clip(noise(p,9,7),0,1)
+    c=(c-vein[:,None]*V(38,30,8))
+    for s in (-1,1):
+        k=near(q,(s*.057,.010,.135),(.036,.028,.05)); c=c*(1-.42*k[:,None])+V(44,34,56)*(.42*k[:,None])
+        k=near(q,(s*.054,-.020,.135),(.028,.012,.05)); c-=k[:,None]*V(20,28,14)
+    brow=np.zeros(len(q))
+    for s in (-1,1):
+        x=(q[:,0]*s-.018)/.062                                    # 0 у переносицы, 1 у виска
+        line=.040+.010*np.sin(np.clip(x,0,1)*2.3)
+        brow+=np.exp(-((q[:,1]-line)/.0042)**2)*np.clip(x*6,0,1)*np.clip((1-x)*3,0,1)*(q[:,2]>.08)
+    brow*=np.clip(.75+.5*noise(p*V(5,1,1),60,8),0,1)
+    c=c*(1-.7*brow[:,None])+V(34,38,40)*(.7*brow[:,None])
+    return c*occ[:,None]
+def face_z(x,y,sockets=True):
+    """поверхность лица спереди: z по (x,y), всё относительно центра головы"""
+    n=len(x); lo=np.full(n,.06); hi=np.full(n,.26)
+    for _ in range(26):
+        m=(lo+hi)/2; inside=head_sdf(HC+np.column_stack([x,y,m]),sockets)<0
+        lo=np.where(inside,m,lo); hi=np.where(inside,hi,m)
+    return lo
+def grid(Q,closed=False):
+    """сетка из рядов точек [ряд][точка][xyz] → вершины и треугольники лицом вперёд (+z)"""
+    R,N=Q.shape[:2]; f=[]
+    for i in range(R-1):
+        for j in range(N if closed else N-1):
+            a,b=i*N+j,i*N+(j+1)%N; f+=[[a,b,b+N],[a,b+N,a+N]]
+    v=Q.reshape(-1,3); f=np.array(f)
+    t=v[f]; nz=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0])[:,2].sum()
+    return v,(f if nz>0 else f[:,::-1])
+ER=.0215; EX=.052; EY=.012; EZ=.113      # глазное яблоко
+HW=.0188                                  # половина ширины разреза
+def opening(s,t):
+    """миндалевидный разрез глаза; t: 0 — внешний угол, pi/2 — верх"""
+    x=np.cos(t); y=np.sin(t)
+    y=np.where(y>0,.0068*np.abs(y)**.95,-.0056*np.abs(y)**1.15)+.0022*x      # внешний угол чуть выше
+    return s*(EX+HW*x), EY+y
+def eye_front(dx,dy,lift):
+    return EZ+np.sqrt(np.maximum((ER+lift)**2-dx**2-dy**2,(ER*.45)**2))
+def make_lids(s):
+    t=np.linspace(0,2*np.pi,72,endpoint=False)
+    ix,iy=opening(s,t)
+    ox=s*(EX+.036*np.cos(t)); oy=EY+.001+np.where(np.sin(t)>0,.030,.029)*np.sin(t)
+    rows=[np.column_stack([ix,iy,eye_front(ix-s*EX,iy-EY,-.0015)])]   # кромка уходит к яблоку
+    up=np.clip(np.sin(t),0,1); Qs=np.linspace(0,1,13)
+    for q in Qs:
+        x=ix+(ox-ix)*q; y=iy+(oy-iy)*q
+        w=np.clip(q/.80,0,1); w=w*w*(3-2*w)
+        zs=eye_front(x-s*EX,y-EY,.0021); zf=face_z(x,y,False)+.0006
+        z=zs*(1-w)+np.maximum(zf,zs-.004)*w
+        z-=.0012*np.exp(-((q-.46)/.085)**2)*up                        # складка верхнего века
+        z+=.0010*np.exp(-((q-.2)/.13)**2)
+        rows.append(np.column_stack([x,y,z]))
+    v,f=grid(np.array(rows),closed=True); P=v+HC
+    m=trimesh.Trimesh(P,f,process=False)
+    occ=ao(lambda p:head_sdf(p,False),m); qq=np.concatenate([[0],Qs])[:,None]*np.ones(len(t))
+    qq=qq.reshape(-1); tt=np.tile(t,len(Qs)+1); top=np.clip(np.sin(tt)*2,0,1)
+    blend=np.clip((qq-.3)/.5,0,1)
+    c=face_colors(v,P,occ*blend+(1-blend)*.95)
+    lash=np.clip(1-qq/.10,0,1)*(.35+.6*top); c=c*(1-lash[:,None])+V(22,18,24)*lash[:,None]
+    water=np.clip(1-qq/.12,0,1)*(1-top); c=c*(1-.5*water[:,None])+V(120,92,104)*(.5*water[:,None])
+    crease=np.exp(-((qq-.46)/.07)**2)*top; c*=(1-.28*crease[:,None])
+    parts=[paint(m,c)]
+    # ресницы: верхние длиннее, загнуты вперёд и к виску
+    V_,F_,base=[],[],0
+    for k,a in enumerate(np.linspace(.22,np.pi-.3,30)):
+        x,y=opening(s,np.array([a])); x,y=x[0],y[0]
+        p0=V(x,y,eye_front(x-s*EX,y-EY,.0022))
+        L=(.0058+.0034*np.sin(a))*rng.uniform(.7,1.15)
+        d=V(s*np.cos(a)*.55,.55,.75); d/=np.linalg.norm(d)
+        p1=p0+d*L*.55; p2=p1+(d+V(0,.55,-.1))*L*.45
+        side=V(s*np.sin(a),-np.cos(a)*.5,0)*.00045
+        V_+=[p0-side,p0+side,p1-side*.6,p1+side*.6,p2]
+        F_+=[[base+i for i in tri] for tri in ((0,1,3),(0,3,2),(2,3,4))]; base+=5
+    lm=trimesh.Trimesh(V(*V_)+HC,np.array(F_),process=False)
+    parts.append(paint(lm,np.tile(V(9,10,13),(len(V_),1))))
+    return parts
+def make_eye(s):
+    """яблоко кольцами вокруг взгляда: радужка и зрачок получаются ровными кругами"""
+    th=np.concatenate([np.linspace(0,.62,26),np.linspace(.66,2.0,12)]); ph=np.linspace(0,2*np.pi,48,endpoint=False)
+    bulge=1+.05*np.clip(1-(th/.46)**2,0,1)                       # роговица выпуклая
+    rows=np.array([np.column_stack([np.sin(a)*np.cos(ph),np.sin(a)*np.sin(ph),np.full(48,np.cos(a))])*ER*b for a,b in zip(th,bulge)])
+    v,f=grid(rows,closed=True)
+    A=np.repeat(th,48); F=np.tile(ph,len(th))
+    white=V(150,156,150)*(1-.25*np.clip((A-.5)/.7,0,1))[:,None]
+    red=np.clip(np.sin(F*11+A*9)*np.sin(F*5+1.3)-.55,0,1)*np.clip((A-.55)/.3,0,1)
+    c=white-red[:,None]*V(10,55,55)
+    R_=.43; iris=A<R_
+    ray=.5+.3*np.sin(F*23)+.2*np.sin(F*41+A*30)
+    ic=V(62,86,88)*(.62+.75*ray)[:,None]*(.55+.8*np.clip(A/R_,0,1))[:,None]
+    c[iris]=ic[iris]
+    limb=np.exp(-((A-R_)/.035)**2)[:,None]; c=c*(1-.85*limb)+V(14,20,24)*(.85*limb)
+    c[A<.165]=V(2,3,4)
+    c*=(1-.45*np.clip((v[:,1]/ER-.05)/.28,0,1))[:,None]            # тень от верхнего века
+    # взгляд: чуть к переносице и вниз
+    ax,ay=-s*.04,-.035
+    Ry=V([np.cos(ax),0,np.sin(ax)],[0,1,0],[-np.sin(ax),0,np.cos(ax)])
+    Rx=V([1,0,0],[0,np.cos(ay),np.sin(ay)],[0,-np.sin(ay),np.cos(ay)])
+    d=Rx@Ry
+    v=v@d.T
+    eye=trimesh.Trimesh(v+HC+V(s*EX,EY,EZ),f,process=False); paint(eye,c)
+    # два блика: живой взгляд
+    out=[eye]
+    for ox,oy,r in ((-.0042,.0030,.00165),(.0030,-.0034,.0007)):
+        b=trimesh.creation.icosphere(subdivisions=2,radius=r)
+        b.apply_scale((1,1,.35)); g=V(ox,oy,0)+d@V(0,0,ER*1.045)
+        b.apply_translation(HC+V(s*EX,EY,EZ)+g); out.append(paint(b,np.tile(V(245,250,240),(len(b.vertices),1))))
+    return out
+LW=.0300
+def make_lips():
+    U=np.linspace(-1,1,73); x=LW*U; k=1-U**2
+    mid=-.0945+.0016*np.cos(U*2.4)-.0008*np.exp(-(U/.17)**2)     # линия смыкания
+    gap=.0019*np.clip(k,0,1)**1.4
+    hu=.0092*np.clip(k,0,1)**.55*(1-.24*np.exp(-(U/.15)**2)+.10*np.exp(-((np.abs(U)-.30)/.17)**2))   # лук купидона
+    hl=.0122*np.clip(k,0,1)**.62
+    parts=[]
+    def zf(y): return face_z(x,y)
+    for upper in (True,False):
+        inner=mid+(gap/2 if upper else -gap/2); h=hu if upper else -hl
+        rows=[]; Vv=np.linspace(-.16,1.22,26)               # 0 — линия рта, 1 — контур, дальше — сход в кожу
+        for t in Vv:
+            y=inner+h*t; tc=np.clip(t,0,1)
+            amp=(.0046 if upper else .0056)*np.clip(k,0,1)**.45
+            z=zf(y)+.0007+amp*np.sin(np.pi*(tc*.84+.08))**.75*(1 if upper else 1-.10*np.exp(-(U/.09)**2))
+            z-=np.clip(-t/.16,0,1)*.006
+            z=np.where(t>1,zf(y)+.0007-(t-1)*.007,z)
+            rows.append(np.column_stack([x,y,z]))
+        v,f=grid(np.array(rows)); P=v+HC; m=trimesh.Trimesh(P,f,process=False)
+        t=np.repeat(Vv,len(U)); u=np.tile(U,len(Vv))
+        skin=face_colors(v,P,ao(head_sdf,m,(.02,.04,.07))*.5+.5)
+        base=(V(92,82,104) if upper else V(112,102,122))
+        crack=np.clip(np.sin(u*46+np.sin(u*13)*2.2),0,1)**6*np.clip(np.sin(np.pi*np.clip(t,0,1)),0,1)
+        col=base*(1-.20*crack)[:,None]
+        col=col*(.62+.38*np.clip(t/.38,0,1))[:,None]                      # к линии рта темнее
+        if not upper: col=col+(np.exp(-((t-.55)/.18)**2-((u-.08)/.30)**2)*46)[:,None]*V(1,1,1.1)   # мокрый блеск
+        edge=np.clip((t-.42)/.68,0,1); edge=edge*edge*(3-2*edge)
+        edge=np.maximum(edge,np.clip((np.abs(u)-.55)/.40,0,1))
+        col=col*(1-edge)[:,None]+skin*edge[:,None]
+        rim=np.exp(-((t-1.06)/.07)**2)*(1 if upper else 0); col=col+(rim*9)[:,None]   # светлый кант над губой
+        parts.append(paint(m,col))
+    # тёмная щель рта
+    rows=[np.column_stack([x,y,zf(y)+.0012]) for y in (mid-gap/2-.0004,mid,mid+gap/2+.0004)]
+    v,f=grid(np.array(rows)); m=trimesh.Trimesh(v+HC,f,process=False)
+    fade=np.clip((np.abs(np.tile(U,3))-.62)/.30,0,1)[:,None]           # уголки рта тают в коже
+    parts.append(paint(m,V(20,11,16)*(1-fade)+face_colors(v,v+HC,np.full(len(v),.8))*fade))
+    return parts
 def make_head():
-    m=mesh(head_sdf,HC+V(-.19,-.33,-.21),HC+V(.19,.24,.21),.0038,12000)
-    q=m.vertices-HC; c=skincol(m,ao(head_sdf,m),5)
-    for s in (-1,1):
-        k=near(q,(s*.058,.008,.14),(.038,.032,.05)); c=c*(1-.6*k[:,None])+V(26,20,34)*(.6*k[:,None])
-        k=near(q,(s*.056,-.022,.14),(.030,.016,.04)); c-=k[:,None]*V(30,38,22)
-    lips=near(q,(0,-.098,.155),(.030,.017,.022))[:,None]
-    c=c*(1-.8*lips)+V(72,66,92)*(.8*lips)
-    mouth=(np.abs(q[:,0])<.028)&(np.abs(q[:,1]+.099)<.0045)&(q[:,2]>.135); c[mouth]=V(14,10,14)
-    brow=sum(near(q,(s*.055,.052,.145),(.032,.0065,.04)) for s in (-1,1))[:,None]
-    c=c*(1-.6*brow)+V(30,34,36)*(.6*brow)
+    m=mesh(head_sdf,HC+V(-.19,-.33,-.21),HC+V(.19,.24,.21),.0034,17000)
+    c=face_colors(m.vertices-HC,m.vertices,ao(lambda p:head_sdf(p,False),m))
     parts=[paint(m,blend_neck(c,m.vertices))]
-    for s in (-1,1):
-        e=trimesh.creation.icosphere(subdivisions=3,radius=.0215); n=e.vertices/.0215
-        col=np.tile(V(112,120,112),(len(n),1))*(.75+.25*np.clip(1-np.abs(n[:,1])*1.8,0,1))[:,None]
-        rr=np.hypot(n[:,0]+s*.10,n[:,1]+.04); front=n[:,2]>0
-        col[front&(rr<.40)]=V(30,40,42); col[front&(rr<.22)]=V(3,4,5)
-        col[front&(np.hypot(n[:,0]-.10+s*.10,n[:,1]-.12)<.085)]=V(245,250,235)
-        e.apply_translation(HC+V(s*.054,.014,.122)); parts.append(paint(e,col))
-    return trimesh.util.concatenate(parts)
+    for s in (-1,1): parts+=make_eye(s)+make_lids(s)
+    return trimesh.util.concatenate(parts+make_lips())
 
 # ---------- платье: кольца по высоте + складки
 def interp(y,tab,i): return PchipInterpolator([t[0] for t in tab],[t[i] for t in tab])(np.clip(y,tab[0][0],tab[-1][0]))
@@ -146,7 +274,7 @@ def make_dress():
     def chest(p):
         d=ell((0,1.50,.0),(.150,.19,.100))(p)
         d=smin(d,ell((0,1.655,-.008),(.215,.070,.078))(p),.06)
-        d=smin(d,cap((0,1.66,-.012),(0,1.80,-.006),.064,.055)(p),.055)
+        d=smin(d,cap((0,1.66,-.012),(0,1.772,-.006),.064,.057)(p),.055)
         for x in (-1,1):
             d=smin(d,cap((x*.02,1.655,.072),(x*.17,1.695,.045),.010,.012)(p),.025)
         return smax(d,1.40-p[:,1],.02)
