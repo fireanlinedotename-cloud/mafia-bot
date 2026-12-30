@@ -239,12 +239,12 @@ def make_head():
 # ---------- платье: кольца по высоте + складки
 def interp(y,tab,i): return PchipInterpolator([t[0] for t in tab],[t[i] for t in tab])(np.clip(y,tab[0][0],tab[-1][0]))
 BODY=[(0,.50,.44,-.02),(.18,.40,.35,-.01),(.45,.27,.22,0),(.75,.205,.155,0),(.98,.190,.135,0),(1.18,.130,.100,0),
-      (1.36,.158,.118,.01),(1.50,.178,.128,.015),(1.62,.225,.108,.0),(1.70,.232,.092,-.008),(1.755,.140,.080,-.01),(1.80,.062,.060,-.012),(1.84,.048,.048,-.015)]
+      (1.36,.158,.118,.01),(1.50,.178,.128,.015),(1.62,.195,.100,.0),(1.70,.192,.080,-.008),(1.755,.128,.078,-.01),(1.80,.062,.060,-.012),(1.84,.048,.048,-.015)]
 def make_dress():
     NA,NY=128,100
     a=np.linspace(0,2*np.pi,NA,endpoint=False)
     front=np.clip(np.cos(a),0,1); back=np.clip(-np.cos(a),0,1)
-    top=1.705-.175*front**2.5-.11*back**3                             # плечи закрыты, вырез спереди и сзади
+    top=np.full(NA,1.44)                                             # выше — лиф по форме тела
     hem=.035+.075*np.clip(noise(np.column_stack([np.sin(a),np.zeros(NA),np.cos(a)]),2.3,8),-.2,1)
     t=(1-np.linspace(1,0,NY)**1.0)[:,None]
     Y=hem+(top-hem)*t; A=np.broadcast_to(a,Y.shape)
@@ -267,19 +267,35 @@ def make_dress():
     wet=np.clip((.55-y)/.5,0,1)[:,None]; col=col*(1-.5*wet)+V(8,20,18)*(.5*wet)
     col*=(1-.28*np.exp(-((y-1.17)/.035)**2))[:,None]
     col*=(1+.16*leg.reshape(-1))[:,None]
-    col[(np.broadcast_to(top,Y.shape)-Y).reshape(-1)<.014]*=.65
     m=trimesh.Trimesh(P,np.array(F),process=False)
     ci=col
     # кожа под вырезом: ключицы и плечи
-    def chest(p):
-        d=ell((0,1.50,.0),(.150,.19,.100))(p)
-        d=smin(d,ell((0,1.655,-.008),(.215,.070,.078))(p),.06)
-        d=smin(d,cap((0,1.66,-.012),(0,1.772,-.006),.064,.057)(p),.055)
+    def chest(p):         # одна форма и для кожи, и для лифа: внизу совпадает с юбкой
+        y=np.clip(p[:,1],1.20,1.56); R_=interp(y,BODY,1); D_=interp(y,BODY,2); Z_=interp(y,BODY,3)
+        d=(np.sqrt((p[:,0]/R_)**2+((p[:,2]-Z_)/D_)**2)-1)*D_
+        d=smax(d,p[:,1]-1.575,.06)
+        d=smin(d,ell((0,1.600,-.002),(.186,.092,.090))(p),.04)
+        for x in (-1,1): d=smin(d,cap((x*.03,1.664,-.010),(x*.180,1.642,-.008),.046,.034)(p),.035)
+        d=smin(d,cap((0,1.66,-.012),(0,1.755,-.008),.062,.048)(p),.045)
+        # верх шеи повторяет шею головы один в один, чтобы на стыке не было черты
+        d=smin(d,cap(HC+V(0,-.09,-.028),HC+V(0,-.25,-.048),.0605,.0446)(p),.012)
         for x in (-1,1):
-            d=smin(d,cap((x*.02,1.655,.072),(x*.17,1.695,.045),.010,.012)(p),.025)
-        return smax(d,1.40-p[:,1],.02)
-    b=mesh(chest,(-.26,1.38,-.14),(.26,1.89,.15),.0065,4500)
-    return paint(m,ci), paint(b,blend_neck(skincol(b,ao(chest,b),11),b.vertices))
+            d=smin(d,cap((x*.02,1.650,.068),(x*.12,1.670,.046),.008,.008)(p),.022)
+        return d
+    def skin(p): return smax(chest(p),1.47-p[:,1],.02)
+    b=mesh(skin,(-.26,1.44,-.15),(.26,1.89,.16),.0065,4500)
+    def neckline(p):      # высота выреза: спереди глубже, на плечах платье закрывает всё
+        side=np.clip((np.abs(p[:,0])-.025)/.135,0,1)**2
+        front=np.clip(p[:,2]/.05+.5,0,1)
+        return (1.625-.065*front)+side*(.115+.065*front)
+    def bodice(p):
+        off=.0006+.0052*np.clip((p[:,1]-1.39)/.13,0,1)
+        return smax(smax(chest(p)-off,p[:,1]-neckline(p),.004),1.375-p[:,1],.002)
+    q=mesh(bodice,(-.27,1.34,-.16),(.27,1.76,.17),.0048,7000)
+    q.update_faces(q.triangles_center[:,1]>1.3775); q.remove_unreferenced_vertices()   # без донышка: нет кромки
+    col=V(40,66,78)*(ao(bodice,q)*(1+.07*noise(q.vertices,9,3)))[:,None]
+    col[neckline(q.vertices)-q.vertices[:,1]<.008]*=.8
+    return trimesh.util.concatenate([paint(m,ci),paint(q,col)]), paint(b,blend_neck(skincol(b,ao(chest,b),11),b.vertices))
 
 # ---------- кисть: webapp/vendor/right.glb (webxr generic-hand, MIT), позируем и запекаем
 def load_hand(curl):
@@ -351,8 +367,9 @@ def make_arm(s):
     el=V(s*.050,-.47,-.020); wr=V(s*.058,-.93,.030)
     end=wr+V(0,-.004,0)              # манжета закрывает край кисти
     def sleeve(p):
-        d=ell((0,-.012,0),(.045,.056,.046))(p)
-        d=smin(d,cap((0,-.01,0),el,.043,.029)(p),.04)
+        top=V(-s*.046,-.032,-.004); delt=V(-s*.006,-.064,0)     # покатое плечо: от платья вниз в рукав
+        d=cap(top,delt,.018,.040)(p)
+        d=smin(d,cap(delt,el,.040,.029)(p),.025)
         d=smin(d,cap(el,end,.030,.031)(p),.012)
         wrinkle=np.exp(-((p[:,1]-el[1])/.09)**2)
         d=d+.0016*np.sin(p[:,1]*150+np.arctan2(p[:,0]-el[0],p[:,2])*2)*wrinkle
