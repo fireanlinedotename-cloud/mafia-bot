@@ -23,7 +23,7 @@ const dot=make('dot'),help=make('keys','<b>WASD</b>идти<br><b>мышь</b>с
 const SWAP=[[/Левой половиной экрана идёшь, правой осматриваешься\./g,'WASD или стрелки — ходить, мышь — осматриваться, E — действие.'],
  [/нажатием на рацию(\s*\([^)]*\))?/g,'пробелом или щелчком'],
  [/(проведи|проводи|веди|води) пальцем по экрану/gi,'$1 мышью, зажав кнопку'],
- [/(проведи|проводи|веди|води) пальцем/gi,'$1 мышью, зажав кнопку,'],[/Сотри соль пальцем/g,'Сотри соль мышью, зажав кнопку'],[/пальцем/g,'мышью']];
+ [/(проведи|проводи|веди|води) пальцем/gi,'$1 мышью, зажав кнопку,'],[/веди конец по точкам/g,'тяни мышью конец по точкам'],[/Сотри соль пальцем/g,'Сотри соль мышью, зажав кнопку'],[/пальцем/g,'мышью']];
 const fix=n=>{if(n.nodeType===3){let t=n.data;for(const [a,b] of SWAP)t=t.replace(a,b);t=t.replace(/кнопку,([.:!])/g,'кнопку$1');if(t!==n.data)n.data=t}else if(n.nodeType===1&&!/^(SCRIPT|STYLE)$/.test(n.tagName))n.childNodes.forEach(fix)};
 fix(document.body);
 new MutationObserver(l=>l.forEach(m=>{if(m.type==='characterData')fix(m.target);else m.addedNodes.forEach(fix)})).observe(document.body,{subtree:true,childList:true,characterData:true});
