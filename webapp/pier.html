@@ -56,8 +56,10 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 #side{position:fixed;left:0;right:0;bottom:18%;text-align:center;color:#f3d68a;z-index:3;pointer-events:none}
 /* телефон боком: рация в левом верхнем углу, чтобы не закрывать руки */
 @media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
+#rope{position:fixed;left:50%;top:46%;width:320px;height:320px;margin:-160px 0 0 -160px;display:none;z-index:3;touch-action:none;background:#000a;border-radius:16px}
+body.mg #radio{bottom:auto;top:128px}
 </style></head><body>
-<div id="menu"><h1>Смотритель</h1><div>Глава 4. Причал · часть 1</div>
+<div id="menu"><h1>Смотритель</h1><div>Глава 4. Причал · части 1 и 2</div>
 <div class="page" style="font-style:normal">Смена кончилась. Матвеич впервые за тридцать один год собирается вниз.</div>
 <div id="ask" style="display:none;flex-direction:column;gap:10px"><div>Чем кончилась твоя ночная смена?</div><button id="el" style="width:250px">Лампа осталась гореть</button><button id="ed" style="width:250px">Я погасил лампу</button></div>
 <button id="go" style="width:250px">Спуститься к причалу</button><button id="cont" style="width:250px;display:none">Продолжить</button>
@@ -65,7 +67,8 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 <div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fade"></div>
 <div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div>
 <div id="diary" class="page"></div><button id="act"></button>
-<div id="end"><h1>Лодка у причала</h1><p>Первая часть пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Дальше: дырявая лодка, узел и вёсла.</p><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
+<div id="mgh"></div><div id="meter"><i></i></div><canvas id="rope" width="640" height="640"></canvas>
+<div id="end"><h1>Лодка у причала</h1><p>Вторая часть пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Дальше: вёсла, голоса за бортом и финал.</p><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="atmo.js?v=1"></script>
@@ -224,7 +227,7 @@ function parts(el,t,n,tag){el.textContent=t.slice(0,n);const h=document.createEl
 function drawLine(){parts($('screen'),cur.t,typed,'i');const talking=typed<cur.t.length;$('radio').classList.toggle('talking',talking);$('rnext').className=talking?'':'on'}
 function show(l){
  cur=l;const r=$('radio');r.style.display=l?'block':'none';if(!l)return;
- $('who').textContent=l.w==='ТЫ'?'ТЫ':l.w==='ГОЛОС'?'ИЗ ТУМАНА':'РАЦИЯ · МАТВЕИЧ';
+ $('who').textContent=l.w==='ТЫ'?'ТЫ':l.w==='ГОЛОС'?'ИЗ ТУМАНА':dock.visible?'МАТВЕИЧ':'РАЦИЯ · МАТВЕИЧ';
  typed=0;wait=.18;drawLine();if(l.w!=='ТЫ')blip()}
 function next(){
  if(note){if(note.n<note.t.length){note.n=note.t.length;drawNote()}else closeNote();return true}
@@ -252,11 +255,12 @@ function talk(dt){
 const SAVE='keeper4';
 const save=()=>{try{localStorage.setItem(SAVE,JSON.stringify({step:T.step,end:end3,items:T.items}))}catch(e){}};
 const load=()=>{try{return JSON.parse(localStorage.getItem(SAVE))}catch(e){return null}};
-const GOAL={note:()=>end3==='light'?'Прочтите, что на подоконнике':'Посмотрите на подоконник',pack:()=>'Соберите чемодан: '+T.items.length+' из 2',door:()=>'К двери',path:()=>'Спускайтесь на голос кота',shed:()=>'Страница на стене',boat:()=>''};
+const GOAL={bail:()=>'Вычерпайте воду',tar:()=>'Засмолите дыру',knot:()=>'Завяжите лодку',pier:()=>'Идите к Матвеичу',talk:()=>'',note:()=>end3==='light'?'Прочтите, что на подоконнике':'Посмотрите на подоконник',pack:()=>'Соберите чемодан: '+T.items.length+' из 2',door:()=>'К двери',path:()=>'Спускайтесь на голос кота',shed:()=>'Страница на стене',boat:()=>'Лодка'};
 const NOTE={light:'Конверт мокрый насквозь. Внутри твой ответ. А под ним, детскими буквами:\n\n«R у причала. Без света».',
  dark:'Письма нет. Кружка Матвеича ещё тёплая. От подоконника к двери мокрые следы. Маленькие.'};
-function setStep(s){T.step=s;home.visible=['note','pack','door'].includes(s);yard.visible=!home.visible;wet.forEach(m=>m.visible=end3==='dark');
- const out=!home.visible;torch.intensity=out?2.6:0;lampL.intensity=out?0:1.1;hemi.intensity=out?.62:.55;scene.fog.density=out?.068:.012;
+function setStep(s){T.step=s;home.visible=['note','pack','door'].includes(s);dock.visible=['pier','talk'].includes(s);yard.visible=!home.visible&&!dock.visible;
+ water.visible=['boat','bail'].includes(s);patch.visible=['boat','bail','tar','knot','out'].includes(s);if(['out','knot'].includes(s)){tg2.fillStyle='#171009';tg2.beginPath();HOLE.forEach(([a,b],i)=>i?tg2.lineTo(a,b):tg2.moveTo(a,b));tg2.fill();tarT.needsUpdate=true}else drawHole();wet.forEach(m=>m.visible=end3==='dark');
+ const out=!home.visible;torch.intensity=out?(dock.visible?1.5:2.6):0;lampL.intensity=out?0:1.1;hemi.intensity=out?.62:.55;scene.fog.density=out?.068:.012;
  for(const k in ITEMS)ITEMS[k].g.visible=!T.items.includes(k);save()}
 function start(s){
  if(s==='path'){x=PATH[0][0];z=PATH[0][1]-.5;yaw=0;pitch=-.22;T.way=1;T.safe=[x,z];cat.position.set(PATH[1][0],0,PATH[1][1])}
@@ -276,7 +280,103 @@ function reveal(){const l=[YOU('Почерк не ваш. Это мой.'),M('�
  if(T.items.includes('journal'))l.push(M('Журнал взял? Страницу вложи. Пусть всё в одном месте.'));
  if(T.items.includes('kettle'))l.push(M('Чайник взял. Правильно. С пустыми руками не приезжают.'));
  l.push(M('Лодка течёт. Смолить надо. Давай, пока не рассвело.'));radio(...l);setStep('boat')}
+
+// ---------- часть 2: вода, смола, узел, причал
+const inner=new THREE.Shape();inner.moveTo(0,1.32);inner.quadraticCurveTo(.64,.54,.5,-1.2);inner.lineTo(-.5,-1.2);inner.quadraticCurveTo(-.64,.54,0,1.32);
+const water=mesh(new THREE.ShapeGeometry(inner),0x1d4a5c,0,.2,0,0x06141a,skiff);water.rotation.x=-Math.PI/2;water.material.transparent=true;water.material.opacity=.8;water.visible=false;
+const ladle=group(0,0,0,skiff);ladle.visible=false;{const side=mesh(new THREE.CylinderGeometry(.12,.085,.13,24,1,true),0x7d868b,0,0,0,0,ladle);side.material.side=THREE.DoubleSide;
+ const floor=mesh(new THREE.CircleGeometry(.086,24),0x4c5459,0,-.064,0,0,ladle);floor.rotation.x=-Math.PI/2;
+ mesh(new THREE.TorusGeometry(.12,.008,8,32),0xb9c0c4,0,.065,0,0,ladle).rotation.x=Math.PI/2}
+const scoopW=mesh(new THREE.CircleGeometry(.108,24),0x2d6e84,0,.03,0,0x06141a,ladle);scoopW.rotation.x=-Math.PI/2;cyl(.012,.012,.26,0x5a432c,0,.02,.19,ladle).rotation.x=Math.PI/2;
+// дыра на днище и смола поверх неё: холст, по которому мажут
+const tarC=document.createElement('canvas');tarC.width=tarC.height=128;const tg2=tarC.getContext('2d'),tarT=new THREE.CanvasTexture(tarC);
+const patch=new THREE.Mesh(new THREE.PlaneGeometry(.5,.5),new THREE.MeshLambertMaterial({map:tarT,transparent:true}));patch.rotation.x=-Math.PI/2;patch.position.set(0,.13,.0);skiff.add(patch);patch.visible=false;
+const HOLE=[[64,30],[78,46],[72,62],[84,78],[66,98],[52,82],[58,66],[44,52],[56,40]];
+function drawHole(){tg2.clearRect(0,0,128,128);tg2.fillStyle='#050302';tg2.beginPath();HOLE.forEach(([a,b],i)=>i?tg2.lineTo(a,b):tg2.moveTo(a,b));tg2.fill();
+ tg2.strokeStyle='#c9a878';tg2.lineWidth=3;tg2.stroke();tarT.needsUpdate=true}
+const CELLS=[[64,36],[66,50],[56,52],[66,64],[76,76],[66,78],[64,90],[58,74],[72,48],[62,44]];
+const brush=group(0,0,0,skiff);brush.visible=false;cyl(.02,.024,.34,0xa9855a,0,.24,0,brush);box(.11,.05,.05,0x6b6e70,0,.075,0,brush);box(.1,.09,.04,0x2a2018,0,.015,0,brush);brush.rotation.set(.5,0,-.35);
+const ray=new THREE.Raycaster();
+function down(px,py,pz){x=shed.position.x+px;z=shed.position.z+pz;yaw=0;pitch=py}
+// камера в мини-игре смотрит сверху в лодку
+const overBoat=()=>({p:skiff.localToWorld(new THREE.Vector3(0,1.45,.75)),l:skiff.localToWorld(new THREE.Vector3(0,.1,-.05))});
+let mg=null,saved=null;
+function play2(type,text,data){mg=Object.assign({type},data);document.body.classList.add('mg');$('mgh').textContent=text;$('mgh').style.display='block';$('meter').style.display=type==='knot'?'none':'block';meter(0);move=look=null}
+function stopMg(){mg=null;document.body.classList.remove('mg');['mgh','meter','rope'].forEach(i=>$(i).style.display='none');ladle.visible=brush.visible=false}
+const meter=k=>$('meter').firstChild.style.width=Math.min(100,k*100)+'%';
+function bail(){setStep('bail');scene.updateMatrixWorld();play2('bail','Черпай: проведи пальцем вниз, потом вверх.',{n:0,full:false,y:null,anim:0});ladle.visible=true}
+function tar(){stopMg();setStep('tar');drawHole();patch.visible=true;scene.updateMatrixWorld();play2('tar','Смоли дыру: води пальцем по ней.',{done:new Set(),last:null});brush.visible=true;brush.position.set(.25,.2,.3);radio(M('Вот она. Смолу клади густо, от краёв к середине.'))}
+function knot(){stopMg();setStep('knot');play2('knot','Узел: веди конец по точкам 1 → 2 → 3 → 4.',{i:0,path:[],on:false});$('rope').style.display='block';drawRope();
+ radio(M('Теперь узел. Беседочный. Лиса из норы, вокруг дерева и обратно в нору.'))}
+function boatDone(){stopMg();buzz('heavy');tone('triangle',420,860,.2,.3);radio(M('Держит. Молодец.'),M('Я на причале. Выходи. И слушай: на воду не смотри.'));T.step='out';save()}
+function mgPointer(e,start){
+ if(!mg)return;
+ if(mg.type==='bail'){
+  if(start||mg.y===null){mg.y=e.clientY;return}
+  const d=e.clientY-mg.y;
+  if(!mg.full&&d>90){mg.full=true;mg.y=e.clientY;buzz('light');hiss(700,'lowpass',.4,.3)}
+  else if(mg.full&&d<-90){mg.full=false;mg.y=e.clientY;mg.n++;mg.anim=1;buzz('medium');hiss(1100,'bandpass',.35,.35);meter(mg.n/6);
+   if(mg.n===3)radio(M('Вода в лодке тёплая?'),YOU('Тёплая.'),M('Значит, недавно кто-то сидел.'));
+   if(mg.n>=6)tar()}
+  else if((!mg.full&&d<0)||(mg.full&&d>0))mg.y=e.clientY}
+ else if(mg.type==='tar'){
+  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);const h=ray.intersectObject(patch)[0];
+  if(!h){mg.last=null;return}
+  const u=h.uv.x*128,v=(1-h.uv.y)*128;tg2.strokeStyle='#171009';tg2.lineCap='round';tg2.lineWidth=17;tg2.beginPath();const [a,b]=start||!mg.last?[u,v]:mg.last;tg2.moveTo(a,b);tg2.lineTo(u+.1,v);tg2.stroke();tarT.needsUpdate=true;mg.last=[u,v];
+  brush.position.copy(skiff.worldToLocal(h.point.clone()));brush.position.y+=.03;if(Math.random()<.06)hiss(350,'lowpass',.12,.15);
+  CELLS.forEach(([cx,cy],i)=>{if(Math.hypot(cx-u,cy-v)<10)mg.done.add(i)});meter(mg.done.size/CELLS.length);
+  if(mg.done.size>=CELLS.length){buzz('medium');knot()}}}
+// узел рисуется на отдельном холсте
+const rope=$('rope'),rg=rope.getContext('2d'),PTS=[[250,330],[420,200],[210,160],[330,420]];
+function drawRope(){
+ rg.clearRect(0,0,640,640);rg.lineCap=rg.lineJoin='round';
+ const line=(c,w,f)=>{rg.strokeStyle=c;rg.lineWidth=w;rg.beginPath();f();rg.stroke()};
+ line('#5a432c',80,()=>{rg.moveTo(320,60);rg.lineTo(320,590)});                                   // столб — «дерево»
+ const r=(w,c,f)=>{line('#2a2014',w+8,f);line(c,w,f)};
+ r(26,'#c9b183',()=>{rg.moveTo(40,600);rg.quadraticCurveTo(80,420,200,380);rg.ellipse(250,360,70,44,.4,Math.PI*.8,Math.PI*2.7)});      // коренной конец с петлёй-«норой»
+ const p=[PTS[0],...PTS.slice(0,mg?mg.i:0),...(mg&&mg.path.length?[mg.path[mg.path.length-1]]:[])];
+ if(p.length>1)r(24,'#e0cc9c',()=>{rg.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i];rg.quadraticCurveTo((a[0]+b[0])/2+(b[1]-a[1])*.22,(a[1]+b[1])/2-(b[0]-a[0])*.22,b[0],b[1])}});
+ rg.font='bold 34px Georgia';rg.textAlign='center';rg.textBaseline='middle';
+ PTS.forEach(([a,b],i)=>{const done=mg&&i<mg.i;rg.fillStyle=done?'#2f7a4c':i===(mg?mg.i:0)?'#f3d68a':'#d8ccae';rg.beginPath();rg.arc(a,b,30,0,7);rg.fill();rg.fillStyle='#222';rg.fillText(i+1,a,b+2)})}
+const ropeAt=e=>{const r=rope.getBoundingClientRect();return[(e.clientX-r.left)*640/r.width,(e.clientY-r.top)*640/r.height]};
+function ropeMove(e){if(!mg||mg.type!=='knot'||!mg.on)return;const p=ropeAt(e);mg.path=[p];const t=PTS[mg.i];
+ if(t&&Math.hypot(p[0]-t[0],p[1]-t[1])<52){mg.i++;mg.path=[];buzz('light');tone('triangle',300+mg.i*90,500+mg.i*110,.07,.2)}
+ drawRope();if(mg.i>=PTS.length){mg.on=false;const m=mg;setTimeout(()=>{if(mg===m)boatDone()},500)}}
+rope.onpointerdown=e=>{rope.setPointerCapture(e.pointerId);if(mg){mg.on=true;ropeMove(e)}};rope.onpointermove=ropeMove;
+rope.onpointerup=rope.onpointercancel=()=>{if(mg&&mg.type==='knot'){mg.on=false;mg.path=[];drawRope()}};
+
+// ---------- причал и Матвеич
+const DOCK=200,dock=group(DOCK,0,0);dock.visible=false;
+for(let i=0;i<34;i++){const b=box(2.3,.1,.42,i%3?0x4a3b2a:0x3e3224,((i*7)%3-1)*.03,-.06,1-i*.46,dock);b.rotation.y=((i*13)%5-2)*.012}
+for(let i=0;i<8;i++)for(const s of [-1,1])cyl(.09,.11,i===7?2.2:1.7,0x32281c,s*1.2,-.55,.6-i*2.1,dock,10);
+const dsea=new THREE.Mesh(new THREE.PlaneGeometry(200,200,1,1),new THREE.MeshPhongMaterial({color:0x07141c,specular:0x6a8fa0,shininess:90}));dsea.rotation.x=-Math.PI/2;dsea.position.set(0,-.75,0);dock.add(dsea);
+cyl(.035,.045,1.5,0x2c3033,.95,.75,-12.4,dock,8);glow(.95,1.55,-12.4,1.5,dock);ball(.07,0xffdca0,.95,1.55,-12.4,dock,0xffb561);
+const dockL=new THREE.PointLight(0xffb561,1.6,9);dockL.position.set(.8,1.7,-12.1);dock.add(dockL);
+const boat2=skiff.clone();boat2.position.set(-1.9,-.72,-11.6);boat2.rotation.y=.1;boat2.children.filter(o=>!o.geometry||/^(Plane|Shape)Geometry$/.test(o.geometry.type)).forEach(o=>boat2.remove(o));dock.add(boat2);
+const ripple=[0,1,2].map(i=>{const m=new THREE.Mesh(new THREE.RingGeometry(.5,.54,40),new THREE.MeshBasicMaterial({color:0x8fb4c8,transparent:true,opacity:0,side:2,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.y=-.73;dock.add(m);return m});
+const him=group(.15,0,-13.2,dock);let himHead=null;
+box(.4,1.5,.26,0x60441f,0,.75,0,him);ball(.13,0xb08068,0,1.65,0,him);                               // пока модель грузится
+Assets.model('him.glb',g=>{g.scene.traverse(o=>{if(!o.isMesh)return;o.geometry.computeVertexNormals();o.material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,emissive:0x0c0a08});o.frustumCulled=false});
+ him.children.slice().forEach(o=>him.remove(o));himHead=g.scene.getObjectByName('head');himHead.position.set(0,1.5,0);him.add(g.scene)});
+function toDock(){stopMg();T.flash=1.4;x=DOCK;z=0;yaw=0;pitch=-.12;T.look=0;T.turn=0;him.rotation.y=Math.PI;setStep('pier');
+ radio(M('Иди на свет. Под ноги гляди, за край не гляди.'))}
+function dockStep(dt,now){
+ // вода: если смотреть вниз за край, по ней идут круги
+ const bad=(pitch<-.5&&Math.abs(Math.sin(yaw))>.55)||(pitch<-.35&&Math.abs(x-DOCK)>.55&&Math.abs(Math.sin(yaw))>.45);
+ T.look=bad?T.look+dt:Math.max(0,T.look-dt*2);
+ ripple.forEach((r,i)=>{const k=(now/900+i/3)%1;r.position.x=(Math.sin(yaw)<0?2.3:-2.3);r.position.z=z;r.scale.setScalar(.3+k*1.7);r.material.opacity=T.look>0?(1-k)*Math.min(1,T.look)*.6:0});
+ if(T.look>1.3){T.look=0;pitch=-.05;yaw=0;z=Math.min(0,z+2.2);T.flash=1;buzz('heavy');hiss(260,'lowpass',.9,1.1);
+  radio({w:'ГОЛОС',t:end3==='light'?'Пап?':'Малой… вода тёплая.'},M('Не смотри, сказал. Оно по лицу учится.'));}
+ if(T.step==='pier'&&z<-10.6){T.step='talk';T.turn=.001;move=look=null;meet()}}
+function meet(){const l=[YOU('Матвеич?'),M('Стой там. Дай соберусь. Тридцать один год никого так близко не было.'),M('…Ну. Вот он я.')];
+ l.push(M(T.items.includes('photo')?'Фото не потерял? Хорошо. Мне оно сейчас нужнее, чем тебе.':'Фото ты не взял. Значит, буду узнавать по памяти. А память у меня на шесть лет.'));
+ if(T.items.includes('kettle'))l.push(M('Чайник цел? Вот и ладно. Греть будем там.'));
+ l.push(YOU('Вы старше, чем голос.'),M('А ты младше, чем почерк.'),M('Садись на вёсла. Грести ты будешь. Я смотреть назад не стану.'));radio(...l)}
+
 function places(){const s=T.step;
+ if(s==='boat')return[[[shed.position.x+.1,shed.position.z+.2],'лодка','К лодке',bail]];
+ if(s==='out')return[[[shed.position.x,shed.position.z+2.4],'причал','На причал',toDock]];
+ if(s==='pier'||s==='talk')return[];
  if(s==='note')return[[[0,-2.3],'подоконник','Посмотреть',()=>{page(NOTE[end3]);T.noteOpen=true}]];
  if(s==='pack')return Object.keys(ITEMS).filter(k=>!T.items.includes(k)).map(k=>{const p=ITEMS[k].pos;return[[p[0]*.72,p[1]],ITEMS[k].n,'Взять: '+ITEMS[k].n,()=>takeItem(k)]});
  if(s==='door')return[[[2.4,1],'дверь','Выйти',()=>start('path')]];
@@ -293,17 +393,21 @@ function path(dt){
  if(T.way>=4&&!T.v1){T.v1=1;radio({w:'ГОЛОС',t:'Малой… левее бери. Тут короче.'},M('Это не я. Я молчал.'))}
  if(T.way>=7&&!T.v2){T.v2=1;radio(YOU('Вы где?'),M('Сзади. Не оборачивайся, ступени мокрые.'))}
  if(z<shed.position.z+2.6)start('shed')}
-function ending(){running=false;$('etext').textContent='Страница у тебя. Матвеич молчит. Лодка течёт, и смолить её тебе. Чемодан: '+T.items.map(k=>ITEMS[k].n).join(' и ')+'.';$('end').style.display='flex'}
+function ending(){running=false;stopMg();$('etext').textContent='Лодка на воде. Матвеич сидит на корме, спиной к маяку, лицом к тебе. Чемодан: '+T.items.map(k=>ITEMS[k].n).join(' и ')+'.';$('end').style.display='flex'}
 
 function begin(resume){
  initSound();navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});
  const s=resume&&load();$('menu').style.display=$('end').style.display='none';
- queue=[];show(null);closeNote();move=look=null;T={items:(s&&s.items)||[]};if(s&&s.end)end3=s.end;
- running=true;start(s&&s.step&&s.step!=='boat'?(s.step==='door'?'door':s.step):'note')}
+ stopMg();queue=[];show(null);closeNote();move=look=null;T={items:(s&&s.items)||[]};if(s&&s.end)end3=s.end;
+ running=true;const st=(s&&s.step)||'note';
+ if(['boat','bail','tar','knot'].includes(st)){start('shed');queue=[];setStep('boat')}
+ else if(st==='out'){start('shed');queue=[];setStep('out')}
+ else if(st==='pier'||st==='talk')toDock();
+ else start(st)}
 {let e='';try{e=localStorage.getItem('keeper3end')}catch(x){}const s=load();
  if(e==='light'||e==='dark')end3=e;else if(s&&s.end)end3=s.end;
  if(!end3){$('ask').style.display='flex';$('go').style.display='none'}
- if(s&&s.step&&s.step!=='note'&&s.step!=='boat')$('cont').style.display='block'}
+ if(s&&s.step&&s.step!=='note')$('cont').style.display='block'}
 $('el').onclick=()=>{end3='light';begin(false)};$('ed').onclick=()=>{end3='dark';begin(false)};
 $('go').onclick=()=>begin(false);$('cont').onclick=()=>begin(true);$('again').onclick=()=>begin(false);
 
@@ -313,8 +417,8 @@ function nearest(){let best=null,d=1.25;for(const p of places()){const k=Math.hy
 $('act').onclick=()=>{if(!cur_)return;ac&&ac.resume();buzz('light');anim={t:0,d:.45};cur_[3]()};
 const keys={};addEventListener('keydown',e=>{keys[e.code]=1;if(!running||e.repeat)return;if(['Enter','Space','KeyE'].includes(e.code)){e.preventDefault();if(!next()&&e.code==='KeyE')$('act').click()}});addEventListener('keyup',e=>keys[e.code]=0);
 const el=R.domElement;
-el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
-el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);if(mg){mgPointer(e,true);return}const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
+el.onpointermove=e=>{if(mg){if(e.buttons||e.pointerType==='touch')mgPointer(e,false);return}if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
  if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY}};
 el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
 Detail(scene);
@@ -325,30 +429,39 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
   talk(dt);
   if(T.noteOpen&&!note){T.noteOpen=false;radio(end3==='light'?M('Букву «я» задом наперёд… Это она. Маленькая.'):M('Следы к причалу. Значит, и нам туда.'));start('pack')}
   if(T.reading&&!note){T.reading=false;reveal()}
-  if(T.step==='boat'&&!cur&&!queue.length&&!note){ending()}
+  if(T.step==='talk'&&!cur&&!queue.length&&!note){ending()}
   let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),r=(keys.KeyD?1:0)-(keys.KeyA?1:0);if(move){f=-move.dy/50;r=move.dx/50}
   const l=Math.max(1,Math.hypot(f,r));f/=l;r/=l;
   const out=!home.visible,sp=out?2.2:2.4;
   let nx=x+(-Math.sin(yaw)*f+Math.cos(yaw)*r)*sp*dt,nz=z+(-Math.cos(yaw)*f-Math.sin(yaw)*r)*sp*dt;
   if(!out){nx=Math.max(-2.5,Math.min(2.5,nx));nz=Math.max(-2.5,Math.min(2.5,nz))}
-  else if(T.step!=='path'){nx=Math.max(shed.position.x-2.2,Math.min(shed.position.x+2.2,nx));nz=Math.max(shed.position.z-2.4,Math.min(shed.position.z+2.6,nz))}
+  else if(!dock.visible&&T.step!=='path'){nx=Math.max(shed.position.x-2.2,Math.min(shed.position.x+2.2,nx));nz=Math.max(shed.position.z-2.4,Math.min(shed.position.z+2.6,nz))}
   if((f||r)&&(stepT-=dt)<=0){stepT=.55;hiss(out?420:700,'lowpass',.12,.12)}
-  x=nx;z=nz;if(T.step==='path')path(dt);
+  if(dock.visible){nx=Math.max(DOCK-.85,Math.min(DOCK+.85,nx));nz=Math.max(-11.2,Math.min(.8,nz));if(T.step==='talk'){nx=x;nz=z}}
+  if(!mg){x=nx;z=nz}if(T.step==='path')path(dt);
+  if(dock.visible){dockStep(dt,now);if(T.turn){T.turn=Math.min(1,T.turn+dt*(queue.length<12?.45:0));const k=T.turn*T.turn*(3-2*T.turn);him.rotation.y=Math.PI*(1-k);if(himHead)himHead.rotation.y=Math.sin(Math.PI*Math.min(1,T.turn*1.3))*.5;
+     yaw+=(-Math.atan2(him.position.x+DOCK-x,-(him.position.z-z))-yaw)*Math.min(1,dt*3);pitch+=(-.07-pitch)*Math.min(1,dt*3)}}
   cur_=nearest();$('act').style.display=cur_?'block':'none';if(cur_)$('act').textContent=cur_[2];
   $('act').style.bottom=(cur&&!note&&!(innerWidth>innerHeight&&innerHeight<=520)?$('radio').offsetHeight+46:34)+'px';
-  $('hud').textContent=T.step&&T.step!=='boat'?GOAL[T.step]():'';
+  $('hud').textContent=T.step&&!mg&&GOAL[T.step]?GOAL[T.step]():'';
   let t=null,best=1e9;for(const p of places()){const k=Math.hypot(p[0][0]-x,p[0][1]-z);if(k<best){best=k;t=p}}
   $('arrow').style.display=t&&!cur_&&!note?'block':'none';
   if(t){const dx=t[0][0]-x,dz=t[0][1]-z;$('arrow').firstChild.style.transform='rotate('+Math.atan2(Math.cos(yaw)*dx-Math.sin(yaw)*dz,-Math.sin(yaw)*dx-Math.cos(yaw)*dz)+'rad)';$('arrow').lastChild.textContent=t[1]}
+  if(mg){cur_=null;$('act').style.display=$('arrow').style.display='none';
+   if(mg.type==='bail'){mg.anim=Math.max(0,mg.anim-dt*2);water.position.y=.3-mg.n*.028;const a=Math.sin(mg.anim*Math.PI);scoopW.visible=mg.full;ladle.position.set(.12+a*.55,(mg.full?.22:.45)+a*.3,.15)}}
   if(T.flash>0)T.flash-=dt*1.4;$('fade').style.opacity=Math.max(0,T.flash||0);
  }else{['act','arrow','radio','diary'].forEach(i=>$(i).style.display='none');$('hud').textContent=''}
  cam.position.set(x,1.6+(move?Math.sin(now/130)*.02:0),z);cam.rotation.set(pitch,yaw,0);
- hands.visible=running;const lit=running&&!home.visible&&!!torchHand;if(torchHand)torchHand.visible=lit;
+ if(mg){const v=overBoat();cam.position.copy(v.p);cam.lookAt(v.l)}
+ const close=running&&dock.visible&&T.step==='talk',fov=close?44:72;
+ if(Math.abs(cam.fov-fov)>.1){cam.fov+=(fov-cam.fov)*Math.min(1,dt*2.2);cam.updateProjectionMatrix()}
+ hands.visible=running&&!mg&&!close;const lit=running&&!mg&&!home.visible&&!!torchHand;if(torchHand)torchHand.visible=lit;
  rh.position.set(.2,-.27+Math.sin(now/700)*.004,-.52);lh.position.set(-.2,-.27+Math.sin(now/700+1)*.004,-.52);rh.rotation.set(.15,.12,0);
  if(anim){anim.t+=dt;const k=anim.t/anim.d,a=Math.sin(Math.min(1,k)*Math.PI);rh.position.z-=a*.22;rh.position.x-=a*.1;rh.position.y+=a*.08;if(k>=1)anim=null}
  skinHands(lit?null:'rest','rest');Hands.fit(cam,hands,rh,lh,lit?.072:.2,lit?.52:.66);
  if(snd.wavesG)snd.wavesG.gain.value=home.visible?.08:.22;
+ if(mg)torch.intensity=1.2;else if(!home.visible)torch.intensity=dock.visible?1.15:2.6;
  atmo(now);R.render(scene,cam)}
 requestAnimationFrame(loop);
 </script>
-<script src="pc.js?v=1"></script></body></html>
+<script src="pc.js?v=2"></script></body></html>
