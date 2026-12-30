@@ -66,7 +66,7 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 <div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div>
 <div id="diary" class="page"></div><button id="act"></button><button id="act2">Погасить лампу</button><div id="meter"><i></i><b></b></div>
 <div id="bars"><i></i><i></i></div><div id="lids"><i></i><i></i></div><button id="skip">Пропустить ▸▸</button><div id="mgh"></div><div id="side"></div><button id="hold"></button><canvas id="pad" width="300" height="180"></canvas>
-<div id="end"><h1 id="etitle"></h1><p>Глава 3 пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Глава 4. «Причал» ещё пишется.</p><button id="again">Отстоять смену ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
+<div id="end"><h1 id="etitle"></h1><p>Глава 3 пройдена.</p><p id="etext" style="max-width:320px"></p><a href="/app/pier.html">Глава 4. «Причал», часть 1 ▸</a><button id="again">Отстоять смену ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="/app/atmo.js?v=1"></script>
@@ -382,7 +382,7 @@ function finale(light){
   {d:3,p:[[SX+1,1.8,-8.2]],l:[[SX+1,1.65,-11]],fov:40,on:()=>radio({w:'ОНА',t:'Я плохо вижу против света. Спасибо.'}),tick:k=>{sky(.7+k*.3)}},
   {d:3.5,p:[[SX+1,1.8,-8.2],[SX+1,2.2,-6]],l:[[SX+1,1.65,-11]],on:()=>radio({w:'ОНА',t:'Пап?'},M('…Катя?'))}];
  cut(shots,()=>{T.wait=true;T.end=true;if(!queue.length&&!cur)radio(light?M('Смена сдана. Чайник поставь.'):M('Малой. Лодка у причала ещё стоит?'))})}
-function ending(){running=false;try{localStorage.removeItem(SAVE)}catch(e){}
+function ending(){running=false;try{localStorage.removeItem(SAVE);localStorage.setItem('keeper3end',choice)}catch(e){}
  $('etitle').textContent=choice==='light'?'Лампа горит':'Лампа погашена';
  $('etext').textContent=choice==='light'?'Письмо лежит на подоконнике. К утру конверт мокрый, хотя окно закрыто.':'Письма на подоконнике нет. На полу следы: к лестнице, вниз, к причалу.';
  $('end').style.display='flex'}
