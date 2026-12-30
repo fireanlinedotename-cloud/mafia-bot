@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Смотритель. Причал</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="assets.js?v=1"></script>
+<script src="vendor/three.min.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#05090d;color:#dfe8ea;font:16px Georgia,serif;touch-action:none;user-select:none}
+canvas{display:block}
+button{font:inherit;padding:12px 18px;border-radius:8px;border:1px solid #6d7f86;background:#132028;color:inherit;box-sizing:border-box}
+#menu,#end{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:safe center;overflow:auto;background:#05090d;padding:24px;text-align:center;z-index:5}
+#end{display:none;background:radial-gradient(circle at 50% 30%,#5a4a22f0,#05090dfa 70%)}
+h1{font-weight:400;font-size:34px;margin:0;color:#f3d68a}
+.page{max-width:300px;box-sizing:border-box;padding:14px 16px;background:#d8ccae;color:#2b2115;font-size:14px;line-height:1.45;font-style:italic;text-align:left;box-shadow:0 8px 20px #000c;transform:rotate(-1deg);flex:none}
+.other{font-family:"Segoe Script","Bradley Hand",cursive;color:#1d3566;transform:rotate(1.5deg)}
+#hud{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000;font-size:14px}
+#arrow{position:fixed;left:0;right:0;top:52px;text-align:center;pointer-events:none;display:none;color:#f3d68a;text-shadow:0 1px 3px #000;font-size:12px}#arrow b{display:block;width:26px;margin:0 auto;font-size:24px;line-height:26px}
+#radio{position:fixed;left:10px;right:10px;bottom:max(12px,env(safe-area-inset-bottom));max-width:440px;margin:auto;display:none;z-index:3;box-sizing:border-box;padding:9px 12px 8px;background:linear-gradient(#2c3330,#161b1a);border:1px solid #4a5650;border-radius:16px;box-shadow:0 8px 24px #000b}
+#radio:before{content:"";position:absolute;right:28px;bottom:100%;width:8px;height:30px;background:#1f2524;border-radius:4px 4px 0 0}
+.rtop{display:flex;align-items:center;gap:8px;font:11px monospace;letter-spacing:2px;color:#9aa8a0;margin-bottom:6px}
+.led{width:8px;height:8px;border-radius:50%;background:#3a2a20}.talking .led{background:#ff7a3c;box-shadow:0 0 8px #ff7a3c}
+.bars{margin-left:auto;display:flex;gap:3px;align-items:center;height:12px}.bars b{width:3px;height:3px;background:#5f7268}.talking .bars b{animation:eq .28s infinite alternate}.bars b:nth-child(2n){animation-delay:.11s!important}.bars b:nth-child(3n){animation-delay:.19s!important}
+@keyframes eq{to{height:12px;background:#8fe0a8}}
+#screen{background:#0c1c14;border-radius:8px;box-shadow:inset 0 0 14px #000;padding:9px 11px;color:#b9f5c8;font:15px/1.42 ui-monospace,Menlo,monospace;min-height:64px}
+#screen i{visibility:hidden;font-style:normal}
+#screen button{display:block;width:100%;margin:5px 0;padding:9px;font:14px/1.3 ui-monospace,Menlo,monospace;text-align:left;background:#12301f;border-color:#3d7a55;color:#d6ffe0}
+#rnext{text-align:right;font:11px monospace;color:#8fe0a8;height:14px;margin-top:4px;visibility:hidden}
+#rnext.on{visibility:visible;animation:blink .8s infinite alternate}@keyframes blink{to{opacity:.35}}
+#diary{position:fixed;left:50%;top:110px;transform:translateX(-50%);width:280px;display:none;z-index:2}
+#act{position:fixed;right:20px;bottom:34px;width:110px;height:110px;border-radius:50%;display:none;z-index:2}
+#fear{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 50px #020a12;opacity:0}
+#fade{position:fixed;inset:0;pointer-events:none;background:#000;opacity:0;z-index:1}
+#diary span{visibility:hidden}
+#diary:after{content:"коснись ▸";display:block;text-align:right;font-style:normal;font-size:11px;opacity:.5}
+a{color:#9db6c2;font-size:13px}
+#lamp2{position:fixed;left:20px;bottom:34px;width:84px;height:84px;border-radius:50%;display:none;z-index:2;font-size:13px}
+#meter{position:fixed;left:50%;top:96px;width:240px;margin-left:-120px;height:16px;border:1px solid #6d7f86;border-radius:8px;background:#0b1418;display:none;overflow:hidden;z-index:2;pointer-events:none}
+#meter i,#meter b{position:absolute;top:0;bottom:0;left:0}#meter i{background:#2f7a4c}#meter b{background:#f3d68a}
+
+
+#wires{position:fixed;left:50%;top:50%;transform:translate(-50%,-60%);width:260px;display:none;z-index:4;padding:14px;background:#161b1a;border:1px solid #4a5650;border-radius:14px;text-align:center}
+#wires div{display:flex;justify-content:space-between;margin-top:10px}#wires button{width:96px;height:44px;color:#000;border-width:3px}#wires button.sel{border-color:#fff}#wires button:disabled{opacity:.3}
+#bars i{position:fixed;left:0;right:0;height:0;background:#000;z-index:1;transition:height .5s;pointer-events:none}#bars i:first-child{top:0}#bars i:last-child{bottom:0}body.cine #bars i{height:7vh}
+#lids i{position:fixed;left:0;right:0;height:0;background:#000;z-index:2;pointer-events:none}#lids i:first-child{top:0}#lids i:last-child{bottom:0}
+#skip{position:fixed;right:12px;top:max(12px,env(safe-area-inset-top));display:none;z-index:4;font-size:13px;padding:7px 12px;opacity:.75}
+#mgh{position:fixed;left:16px;right:16px;top:58px;display:none;text-align:center;text-shadow:0 1px 4px #000;font-size:15px;pointer-events:none;z-index:2}
+#hold{position:fixed;left:50%;bottom:34px;width:180px;margin-left:-90px;height:70px;border-radius:35px;display:none;z-index:3;touch-action:none}#hold:active{background:#24424f}
+body.mg #radio{bottom:auto;top:128px}
+#perm{display:flex;flex-direction:column;gap:10px;max-width:300px;font-size:14px}
+#act2{position:fixed;left:20px;bottom:34px;width:110px;height:110px;border-radius:50%;display:none;z-index:2}
+#pad{position:fixed;left:50%;top:40%;width:300px;height:180px;margin:-90px 0 0 -150px;display:none;z-index:3;background:#e8dcc0;border-radius:6px;box-shadow:0 8px 30px #000c;touch-action:none}
+body.scope:after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0 41vw,#000 42vw)}
+body.scope:before{content:"+";position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#f3d68a88;font-size:28px;pointer-events:none;z-index:1}
+body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
+#side{position:fixed;left:0;right:0;bottom:18%;text-align:center;color:#f3d68a;z-index:3;pointer-events:none}
+/* телефон боком: рация в левом верхнем углу, чтобы не закрывать руки */
+@media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
+</style></head><body>
+<div id="menu"><h1>Смотритель</h1><div>Глава 4. Причал · часть 1</div>
+<div class="page" style="font-style:normal">Смена кончилась. Матвеич впервые за тридцать один год собирается вниз.</div>
+<div id="ask" style="display:none;flex-direction:column;gap:10px"><div>Чем кончилась твоя ночная смена?</div><button id="el" style="width:250px">Лампа осталась гореть</button><button id="ed" style="width:250px">Я погасил лампу</button></div>
+<button id="go" style="width:250px">Спуститься к причалу</button><button id="cont" style="width:250px;display:none">Продолжить</button>
+<a href="/app/night.html">Глава 3</a></div>
+<div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fade"></div>
+<div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div>
+<div id="diary" class="page"></div><button id="act"></button>
+<div id="end"><h1>Лодка у причала</h1><p>Первая часть пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Дальше: дырявая лодка, узел и вёсла.</p><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="vendor/SkeletonUtils.js"></script>
+<script src="atmo.js?v=1"></script>
+<script src="detail.js?v=1"></script>
+<script src="hands.js?v=10"></script>
+<script>
+const $=id=>document.getElementById(id);
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand();tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}
+const buzz=k=>{tg&&tg.HapticFeedback&&tg.HapticFeedback.impactOccurred(k)};
+let running=false,x=0,z=1.6,yaw=0,pitch=-.2,T={},end3='';
+
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x0d161d,.02);
+const cam=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.05,200);cam.rotation.order='YXZ';scene.add(cam);
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);R.setClearColor(0x0d161d);document.body.prepend(R.domElement);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+const hemi=new THREE.HemisphereLight(0x8fa6c0,0x3a2c1c,.55);scene.add(hemi);
+const lampL=new THREE.PointLight(0xffb561,1.1,9);lampL.position.set(0,2.6,0);scene.add(lampL);
+const torch=new THREE.SpotLight(0xfff1cc,0,32,.66,.7);cam.add(torch);cam.add(torch.target);torch.target.position.set(0,-.12,-1);
+function mesh(g,c,px,py,pz,glow,parent){const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:c,emissive:glow||0}));m.position.set(px,py,pz);(parent||scene).add(m);return m}
+const box=(w,h,d,c,px,py,pz,parent,glow)=>mesh(new THREE.BoxGeometry(w,h,d),c,px,py,pz,glow,parent);
+const cyl=(a,b,h,c,px,py,pz,parent,n)=>mesh(new THREE.CylinderGeometry(a,b,h,n||16),c,px,py,pz,0,parent);
+const ball=(r,c,px,py,pz,parent,glow)=>mesh(new THREE.SphereGeometry(r,14,12),c,px,py,pz,glow,parent);
+const group=(px,py,pz,p)=>{const g=new THREE.Group();g.position.set(px,py,pz);(p||scene).add(g);return g};
+function paint(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));return new THREE.CanvasTexture(c)}
+const glowTex=paint(64,64,g=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,215,130,.95)');r.addColorStop(1,'rgba(255,215,130,0)');g.fillStyle=r;g.fillRect(0,0,64,64)});
+function glow(px,py,pz,s,p){const o=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));o.position.set(px,py,pz);o.scale.setScalar(s);(p||scene).add(o);return o}
+
+// ---------- сторожка: стол, чемодан и вещи
+const home=group(0,0,0);
+for(let i=0;i<10;i++)box(.6,.1,6,i%2?0x5a432c:0x503a26,-2.7+i*.6,-.05,0,home);
+for(const [px,pz,w,d] of [[0,-3,6,.2],[0,3,6,.2],[-3,0,.2,6],[3,0,.2,6]])box(w,3,d,0x6a655a,px,1.5,pz,home);
+box(6,.1,6,0x2a241e,0,3.05,0,home);for(let i=-2;i<=2;i+=2)box(6,.14,.16,0x3a2b1c,0,2.93,i,home);
+box(1.2,1.1,.06,0x0c1a28,0,1.7,-2.88,home,0x081422);box(1.34,.08,.14,0x3a2b1c,0,1.12,-2.86,home);box(.06,1.1,.1,0x3a2b1c,0,1.7,-2.85,home);
+box(1.1,2.2,.1,0x3a2b1c,2.88,1.1,1,home).rotation.y=Math.PI/2;ball(.05,0xc9a13b,2.8,1.05,1.35,home);
+function table(px,pz){const g=group(px,0,pz,home);box(.9,.07,.6,0x6d5236,0,.8,0,g);[-.38,.38].forEach(a=>[-.23,.23].forEach(b=>box(.07,.8,.07,0x4a3826,a,.4,b,g)));return g}
+const desk=table(0,-1.2);
+const caseG=group(0,.835,0,desk);box(.6,.06,.4,0x5c2f22,0,.03,0,caseG);box(.54,.02,.34,0x2a1a14,0,.065,0,caseG);const clid=box(.6,.4,.04,0x5c2f22,0,.24,-.22,caseG);clid.rotation.x=-.2;
+[-.2,.2].forEach(a=>box(.04,.064,.41,0xb89b4a,a,.031,0,caseG));
+const photoTex=paint(128,160,g=>{g.fillStyle='#e8dcc0';g.fillRect(0,0,128,160);g.fillStyle='#8a7a62';g.fillRect(10,10,108,118);g.fillStyle='#d9b89a';g.beginPath();g.arc(64,62,24,0,7);g.fill();g.fillStyle='#4a2f1c';g.beginPath();g.arc(64,56,28,Math.PI,0);g.fill();g.fillRect(36,54,8,34);g.fillRect(84,54,8,34);g.fillStyle='#222';g.fillRect(54,60,5,5);g.fillRect(70,60,5,5);g.fillStyle='#9c3b30';g.fillRect(38,92,52,36);g.fillStyle='#2b2115';g.font='italic 18px Georgia';g.textAlign='center';g.fillText('Катька, 6',64,150)});
+const ITEMS={
+ photo:{n:'фото',pos:[-1.7,-.6],say:'Катька. Шесть лет. Там ей всегда шесть.'},
+ journal:{n:'журнал',pos:[1.7,-.6],say:'Тридцать один год «лодка, буй». Тяжёлый, зараза.'},
+ kettle:{n:'чайник',pos:[-1.7,1.4],say:'Приеду — а угостить нечем. Нехорошо.'},
+ ticket:{n:'билет',pos:[1.7,1.4],say:'Просроченный. Всё равно мой. Мне по нему ещё плыть.'}};
+for(const k in ITEMS){const it=ITEMS[k],t=table(it.pos[0],it.pos[1]);it.g=group(0,.84,0,t);
+ if(k==='photo'){box(.22,.3,.02,0x3a2b1c,0,.15,-.012,it.g);const p=new THREE.Mesh(new THREE.PlaneGeometry(.19,.26),new THREE.MeshLambertMaterial({map:photoTex,emissive:0x222222,emissiveMap:photoTex}));p.position.set(0,.15,.001);it.g.add(p);it.g.rotation.y=-Math.sign(it.pos[0])*.8}
+ if(k==='journal'){box(.32,.07,.24,0x3b4a3a,0,.035,0,it.g);box(.3,.05,.22,0xe8dcc0,.012,.035,0,it.g);box(.33,.01,.25,0x3b4a3a,0,.075,0,it.g)}
+ if(k==='kettle'){cyl(.1,.13,.16,0xb9c0c4,0,.08,0,it.g);ball(.025,0x23282b,0,.18,0,it.g);mesh(new THREE.TorusGeometry(.09,.014,10,24,Math.PI),0x23282b,0,.16,0,0,it.g);const s=cyl(.015,.03,.14,0xb9c0c4,.14,.11,0,it.g);s.rotation.z=-.9}
+ if(k==='ticket'){box(.2,.006,.1,0xd8ccae,0,.004,0,it.g,0x222018);box(.04,.008,.1,0x9c2f22,-.06,.004,0,it.g)}}
+const wet=[];for(let i=0;i<6;i++){const m=new THREE.Mesh(new THREE.CircleGeometry(.075,24),new THREE.MeshBasicMaterial({color:0x17323d,transparent:true,opacity:.55}));m.rotation.x=-Math.PI/2;m.scale.y=1.7;m.position.set(.3+i*.4+(i%2?.1:-.1),.006,.2+i*.14);home.add(m);wet.push(m)}
+
+// ---------- тропа вниз: от двери к сараю, по сторонам обрыв
+const OUT=100,PATH=[[0,0],[.5,-6],[3.5,-11],[3,-17],[-1.5,-21],[-4,-27],[-2,-33],[2.5,-37],[2,-44],[0,-50]].map(p=>[p[0]+OUT,p[1]]);
+const yard=group(0,0,0);
+function segDist(px,pz){let best=1e9;for(let i=0;i<PATH.length-1;i++){const [ax,az]=PATH[i],[bx,bz]=PATH[i+1],dx=bx-ax,dz=bz-az,t=Math.max(0,Math.min(1,((px-ax)*dx+(pz-az)*dz)/(dx*dx+dz*dz)));best=Math.min(best,Math.hypot(px-ax-dx*t,pz-az-dz*t))}return best}
+{let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ for(let i=0;i<PATH.length-1;i++){const [ax,az]=PATH[i],[bx,bz]=PATH[i+1],dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),ang=Math.atan2(dx,dz);
+  for(let s=0;s<L;s+=.62){const k=s/L,px=ax+dx*k,pz=az+dz*k;                       // мокрые доски настила
+   const b=box(2.1+rnd()*.25,.08,.55,rnd()>.5?0x4a3b2a:0x3e3224,px+(rnd()-.5)*.14,-.05-rnd()*.03,pz,yard);b.rotation.y=ang+(rnd()-.5)*.09}
+  for(let s=1;s<L;s+=2.4){const k=s/L,px=ax+dx*k,pz=az+dz*k,nx=Math.cos(ang),nz=-Math.sin(ang);
+   for(const side of [-1,1]){if(rnd()<.3)continue;cyl(.06,.08,.9,0x32281c,px+nx*side*1.3,.35,pz+nz*side*1.3,yard,8);
+    const r=mesh(new THREE.DodecahedronGeometry(.4+rnd()*.7),0x2b3236,px+nx*side*(2+rnd()*1.6),-.5-rnd()*.6,pz+nz*side*(2+rnd()*1.6),0,yard);r.rotation.set(rnd()*3,rnd()*3,0)}}}}
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshPhongMaterial({color:0x07141c,specular:0x335566,shininess:60}));sea.rotation.x=-Math.PI/2;sea.position.set(OUT,-2.6,-40);yard.add(sea);
+// кот Шпрот: сидит там, куда можно ступать
+const cat=group(0,0,0,yard),CAT=0x9a5a2a;
+ball(.17,CAT,0,.17,0,cat,0x201000).scale.z=1.35;ball(.12,CAT,0,.36,.17,cat,0x201000);
+[-.065,.065].forEach(e=>{cyl(0,.045,.09,CAT,e,.5,.17,cat,4);glow(e*.7,.38,.29,.07,cat).material.color.set(0x9fe06a)});
+cyl(.025,.038,.4,CAT,0,.26,-.28,cat,8).rotation.x=-.9;
+
+// ---------- лодочный сарай
+const shed=group(PATH[PATH.length-1][0],0,PATH[PATH.length-1][1]-3,yard);
+for(let i=0;i<9;i++)box(.6,.1,6,i%2?0x4a3b2a:0x3e3224,-2.4+i*.6,-.05,0,shed);
+for(let i=0;i<14;i++){const c=i%2?0x3d3327:0x473b2c;[-2.7,2.7].forEach(a=>box(.12,2.8,.42,c,a,1.4,-2.8+i*.43,shed));if(i<13)box(.42,2.8,.12,c,-2.6+i*.43,1.4,-3,shed)}
+[-2,2].forEach(a=>box(1.4,2.8,.12,0x3d3327,a,1.4,3,shed));box(5.6,.12,6.2,0x2a241e,0,2.86,0,shed);
+const skiff=group(.6,.1,-.8,shed);skiff.rotation.y=.35;
+{const hull=new THREE.Shape();hull.moveTo(0,1.5);hull.quadraticCurveTo(.75,.6,.6,-1.3);hull.lineTo(-.6,-1.3);hull.quadraticCurveTo(-.75,.6,0,1.5);
+ const rim=hull.clone(),hole=new THREE.Path();hole.moveTo(0,1.32);hole.quadraticCurveTo(.64,.54,.5,-1.2);hole.lineTo(-.5,-1.2);hole.quadraticCurveTo(-.64,.54,0,1.32);rim.holes.push(hole);
+ const flat=(sh,h,y,c)=>{const m=mesh(new THREE.ExtrudeGeometry(sh,{depth:h,bevelEnabled:false}),c,0,y,0,0,skiff);m.rotation.x=-Math.PI/2;return m};
+ flat(hull,.08,0,0x3a2b1c);flat(rim,.38,.08,0x6a4a2c);[-.6,.35].forEach(pz=>box(1.05,.05,.22,0x5a432c,0,.34,pz,skiff))}
+[[-.2,.2],[.2,-.2]].forEach(([a,r])=>{const o=group(-2.3+a*.6,1,.4,shed);o.rotation.x=r;cyl(.03,.03,2,0x8a6a45,0,0,0,o);box(.04,.5,.18,0x8a6a45,0,.95,0,o)});
+const shedLamp=glow(-1.2,2.2,-2.7,1.2,shed);const shedL=new THREE.PointLight(0xffb561,.9,8);shedL.position.set(-1.2,2.1,-2.4);shed.add(shedL);
+const sheet=group(-1.2,1.45,-2.92,shed);box(.34,.44,.01,0xe8dcc0,0,0,0,sheet,0x33302a);for(let i=0;i<6;i++)box(.24,.012,.012,0x1d3566,-.01,.14-i*.055,.008,sheet);ball(.018,0x8a8f92,0,.2,.012,sheet);
+
+// ---------- руки (в правой на тропе фонарь, хват тот же, что в главе 1)
+const hands=new THREE.Group();cam.add(hands);
+function hand(side){const g=new THREE.Group(),SK=0xc79a7e,E=0x2a1810;box(.09,.045,.12,SK,0,0,0,g,E);for(let i=0;i<4;i++)box(.018,.025,.07,SK,-.033+i*.022,.004,-.088,g,E);cyl(.055,.075,.34,0x35566a,0,-.005,.22,g).rotation.x=Math.PI/2;g.position.set(side*.2,-.27,-.52);hands.add(g);return g}
+const rh=hand(1),lh=hand(-1);
+const skinHands=Hands.dress(rh,lh,['r:rest','l:rest']);
+let torchHand=null,anim=null;
+Hands.load(build=>{
+ const R1=build(1);
+   // фонарь держат как молоток: кулак вокруг корпуса, большой палец сверху вдоль него, луч вперёд
+   const axis=new THREE.Vector3(-.76,0,-.65).normalize(),mid=new THREE.Vector3(0,-.031,-.064),rad=.0185;
+   const sdf=p=>{const d=p.clone().sub(mid),t=d.dot(axis);return t<-.05||t>.09?1:d.addScaledVector(axis,-t).length()-rad};
+   const V=[-.2,-1];R1.orient(axis.toArray(),[-.1,.13,-1],[0,-1,0],[V[0],V[1],0]);
+   R1.wrap('index',sdf,.04);R1.wrap('middle',sdf,0);R1.wrap('ring',sdf,-.03);R1.wrap('pinky',sdf,-.07);
+   R1.alongThumb(mid,axis,rad);
+   // поза, подобранная в «Настройке руки» (радианы, поправки к расчётной)
+   const P={index1:.925,index2:-.09,index3:.01,indexs:-.135,middle1:.27,middle2:-.105,middle3:.415,middles:-.33,ring1:.095,ring2:.025,ring3:.66,rings:-.5,pinky1:.705,pinky2:-.86,pinky3:.485,pinkys:-.5,
+    t0u:-.08,t0s:-.115,t1u:-.08,t1s:-.115,t2u:-.725,t2s:-.51,wx:.4,wy:.015,wz:-1.305,fy:.005,fa:-.225,fb:-.195};
+   ['index','middle','ring','pinky'].forEach(f=>R1.nudge(f,[P[f+1],P[f+2],P[f+3]],P[f+'s']));
+   R1.nudgeThumb([0,1,2].map(i=>[P['t'+i+'u'],P['t'+i+'s']]));
+   R1.hand.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(P.wx,P.wy,P.wz)));
+   const torchG=new THREE.Group(),T=(r1,r2,h,c,y)=>{const geo=new THREE.CylinderGeometry(r1,r2,h,28);const m=new THREE.Mesh(geo,Hands.toon(c));m.position.y=y;m.add(new THREE.Mesh(geo,Hands.line(false,.0009)));torchG.add(m)};
+   T(rad,rad,.13,0x9c3128,.013);T(.0205,.0205,.014,0x2c3033,-.055);T(.029,.019,.034,0x2c3033,.095);T(.03,.03,.014,0xb9b39a,.119);T(.0245,.0245,.002,0xfff2c0,.127);
+   torchG.position.copy(mid);torchG.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(P.fa,P.fb,0)));torchG.position.y+=P.fy;R1.hand.add(torchG);
+   R1.place([-.128,.04,.04],[.7,-.55,.45]);
+ rh.add(R1.group);torchHand=R1.group;R1.group.visible=false;
+});
+
+// звуки: записи плюс то, что можно сделать шумом на месте
+const AC=window.AudioContext||window.webkitAudioContext;
+let ac,snd={},noise,rainGain;
+function initSound(){
+ if(!AC)return;if(ac){ac.resume();return}
+ ac=new AC();ac.resume();
+ noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ rainGain=hiss(3200,'highpass',.012,0,true);
+ ['waves','steps'].forEach(n=>Assets.buf(n+'.mp3')
+  .then(b=>ac.decodeAudioData(b,buf=>{snd[n]=buf;if(n==='waves')snd.wavesG=play(n,.12,0,true)},()=>{}))
+  .catch(()=>{}))}
+function hiss(freq,type,vol,dur,loop,delay){
+ if(!ac)return;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime+(delay||0);
+ s.buffer=noise;s.loop=true;f.type=type;f.frequency.value=freq;g.gain.setValueAtTime(vol,t);
+ s.connect(f);f.connect(g);g.connect(ac.destination);s.start(t);
+ if(!loop){g.gain.exponentialRampToValueAtTime(.001,t+dur);s.stop(t+dur)}return g}
+function tone(type,from,to,vol,dur){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;
+ o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+ o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur)}
+const blip=()=>{hiss(1800,'bandpass',.18,.16);tone('square',900,880,.03,.09)};
+const scream=()=>{tone('sawtooth',1100,160,.16,2.6);tone('sawtooth',1170,150,.12,2.6);hiss(1400,'bandpass',.5,2.6)};
+function play(n,vol,pan,loop){
+ if(!snd[n])return;const src=ac.createBufferSource(),g=ac.createGain();src.buffer=snd[n];src.loop=!!loop;g.gain.value=vol;
+ let out=g;if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
+ src.connect(g);out.connect(ac.destination);src.start();return g}
+
+
+const meow=(vol,pan)=>{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter(),t=ac.currentTime;o.type='sawtooth';o.frequency.setValueAtTime(520,t);o.frequency.linearRampToValueAtTime(820,t+.18);o.frequency.exponentialRampToValueAtTime(430,t+.62);
+ f.type='bandpass';f.frequency.value=1300;f.Q.value=2.5;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(vol,t+.08);g.gain.exponentialRampToValueAtTime(.001,t+.65);o.connect(f);f.connect(g);let out=g;if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}out.connect(ac.destination);o.start(t);o.stop(t+.7)};
+
+// рация: буквы появляются по одной под голос, дальше только по нажатию
+let queue=[],cur=null,typed=0,wait=0,note=null;
+const M=t=>({w:'МАТВЕИЧ',t}),YOU=t=>({w:'ТЫ',t});
+function radio(...l){queue.push(...l)}
+// «голос»: каждая гласная это слог со своей окраской
+const VOW={а:760,я:760,о:500,ё:500,у:360,ю:360,э:1150,е:1400,и:1900,ы:1300};
+function voice(ch,who){
+ const f=VOW[ch.toLowerCase()];if(!ac||!f||(who!=='ТЫ'&&0))return; // ОНА говорит без звука; идёт запись — не бубним
+ const me=who==='ТЫ',t=ac.currentTime,o=ac.createOscillator(),b=ac.createBiquadFilter(),g=ac.createGain();
+ o.type=me?'triangle':'sawtooth';const p=(me?215:104)*(.9+Math.random()*.2);o.frequency.setValueAtTime(p,t);o.frequency.linearRampToValueAtTime(p*.92,t+.085);
+ b.type='bandpass';b.frequency.value=f;b.Q.value=me?1.5:3.5;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(me?.22:.5,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+.09);
+ o.connect(b);b.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.1)}
+const pause=ch=>'.!?…'.includes(ch)?.34:',;:—'.includes(ch)?.17:.042;
+function parts(el,t,n,tag){el.textContent=t.slice(0,n);const h=document.createElement(tag);h.textContent=t.slice(n);el.append(h)}
+function drawLine(){parts($('screen'),cur.t,typed,'i');const talking=typed<cur.t.length;$('radio').classList.toggle('talking',talking);$('rnext').className=talking?'':'on'}
+function show(l){
+ cur=l;const r=$('radio');r.style.display=l?'block':'none';if(!l)return;
+ $('who').textContent=l.w==='ТЫ'?'ТЫ':l.w==='ГОЛОС'?'ИЗ ТУМАНА':'РАЦИЯ · МАТВЕИЧ';
+ typed=0;wait=.18;drawLine();if(l.w!=='ТЫ')blip()}
+function next(){
+ if(note){if(note.n<note.t.length){note.n=note.t.length;drawNote()}else closeNote();return true}
+ if(!cur||cur.c)return false;
+ if(typed<cur.t.length){typed=cur.t.length;drawLine()}else{if(cur.w!=='ТЫ')hiss(2400,'bandpass',.07,.09);show(queue.shift()||null)}
+ return true}
+$('radio').onclick=next;
+function drawNote(){parts($('diary'),note.t,note.n,'span')}
+function page(t,other){note={t,n:0,wait:.25};const d=$('diary');d.className='page'+(other?' other':'');d.style.display='block';drawNote()}
+function closeNote(){note=null;$('diary').style.display='none'}
+$('diary').onclick=next;
+function talk(dt){
+ // пока открыта записка, рация молчит
+ if(note){$('radio').style.display='none';
+  if(note.n<note.t.length){note.wait-=dt;while(note.wait<=0&&note.n<note.t.length){const ch=note.t[note.n++];if(note.n%3===0)hiss(4200,'highpass',.035,.05);note.wait+=pause(ch)*.8}drawNote()}
+  return}
+ if(!cur&&queue.length)show(queue.shift());
+ if(!cur)return;$('radio').style.display='block';
+ if(!cur.c&&typed<cur.t.length){wait-=dt;while(wait<=0&&typed<cur.t.length){const ch=cur.t[typed++];voice(ch,cur.w);wait+=pause(ch)}drawLine()}}
+
+
+
+
+// ---------- сюжет
+const SAVE='keeper4';
+const save=()=>{try{localStorage.setItem(SAVE,JSON.stringify({step:T.step,end:end3,items:T.items}))}catch(e){}};
+const load=()=>{try{return JSON.parse(localStorage.getItem(SAVE))}catch(e){return null}};
+const GOAL={note:()=>end3==='light'?'Прочтите, что на подоконнике':'Посмотрите на подоконник',pack:()=>'Соберите чемодан: '+T.items.length+' из 2',door:()=>'К двери',path:()=>'Спускайтесь на голос кота',shed:()=>'Страница на стене',boat:()=>''};
+const NOTE={light:'Конверт мокрый насквозь. Внутри твой ответ. А под ним, детскими буквами:\n\n«R у причала. Без света».',
+ dark:'Письма нет. Кружка Матвеича ещё тёплая. От подоконника к двери мокрые следы. Маленькие.'};
+function setStep(s){T.step=s;home.visible=['note','pack','door'].includes(s);yard.visible=!home.visible;wet.forEach(m=>m.visible=end3==='dark');
+ const out=!home.visible;torch.intensity=out?2.6:0;lampL.intensity=out?0:1.1;hemi.intensity=out?.62:.55;scene.fog.density=out?.068:.012;
+ for(const k in ITEMS)ITEMS[k].g.visible=!T.items.includes(k);save()}
+function start(s){
+ if(s==='path'){x=PATH[0][0];z=PATH[0][1]-.5;yaw=0;pitch=-.22;T.way=1;T.safe=[x,z];cat.position.set(PATH[1][0],0,PATH[1][1])}
+ else if(s==='shed'){x=shed.position.x;z=shed.position.z+2.2;yaw=0;pitch=-.1;cat.position.set(shed.position.x+1.6,0,shed.position.z+1.2)}
+ else{x=0;z=1.6;yaw=0;pitch=-.22}
+ setStep(s);
+ if(s==='note')radio(M(end3==='light'?'Ты не спишь? Глянь на подоконник. Я боюсь.':'Ты это видел? Подоконник. Глянь.'));
+ if(s==='pack')radio(M('Я пойду. Вниз. Тридцать один год не ходил.'),M('Собери мне чемодан. Две вещи. Больше не унесу.'));
+ if(s==='path')radio(M('Иди первым. Настил гнилой, по краям обрыв.'),M('Шпрот знает, где ступать. Слушай его.'));
+ if(s==='shed')radio(M('Сарай. Лодка тут.'),YOU('На гвозде страница. Из журнала.'))}
+function takeItem(k){T.items.push(k);ITEMS[k].g.visible=false;buzz('medium');tone('triangle',500,900,.08,.25);radio(M(ITEMS[k].say));
+ if(T.items.length===2){radio(M('Всё. Закрывай. Я догоню, ты иди.'));T.step='door'}save()}
+function readSheet(){page('05:20. Погас свет. Чиню.\n05:40. У буя кричат из лодки. Лампу не бросаю.\n05:55. Паром ушёл. Кате сегодня семь.\n06:10. У буя лодка. Пустая.',true);T.reading=true}
+function reveal(){const l=[YOU('Почерк не ваш. Это мой.'),M('…Тридцать один год назад. Тебя тогда здесь не было.'),M('Ладно. Как было. Взяли меня на одну смену.'),M('Утром паром, пять пятьдесят пять. У Катьки день рождения. Билет в кармане.'),M('Свет погас. Я чинил. А у буя кричали.'),M('Инструкция: лампу не бросать. Я и не бросил.'),YOU('А утром?'),M('Утром лодка. Пустая.'),M('Кто человека в воде оставил, тот домой не плывёт. Так я решил. И не поплыл.')];
+ if(T.items.includes('photo'))l.push(M('Ты фото взял… Хорошо. А то я её лицо уже придумываю.'));
+ if(T.items.includes('ticket'))l.push(M('И билет у нас с собой. Значит, плывём по нему.'));
+ if(T.items.includes('journal'))l.push(M('Журнал взял? Страницу вложи. Пусть всё в одном месте.'));
+ if(T.items.includes('kettle'))l.push(M('Чайник взял. Правильно. С пустыми руками не приезжают.'));
+ l.push(M('Лодка течёт. Смолить надо. Давай, пока не рассвело.'));radio(...l);setStep('boat')}
+function places(){const s=T.step;
+ if(s==='note')return[[[0,-2.3],'подоконник','Посмотреть',()=>{page(NOTE[end3]);T.noteOpen=true}]];
+ if(s==='pack')return Object.keys(ITEMS).filter(k=>!T.items.includes(k)).map(k=>{const p=ITEMS[k].pos;return[[p[0]*.72,p[1]],ITEMS[k].n,'Взять: '+ITEMS[k].n,()=>takeItem(k)]});
+ if(s==='door')return[[[2.4,1],'дверь','Выйти',()=>start('path')]];
+ if(s==='shed')return[[[shed.position.x-1.2,shed.position.z-2.2],'страница','Прочитать',readSheet]];
+ return[]}
+function path(dt){
+ const d=segDist(x,z);
+ if(d<.95)T.safe=[x,z];
+ else if(d>1.25){x=T.safe[0];z=T.safe[1];move=null;buzz('heavy');hiss(300,'lowpass',.7,.8);meow(.3,0);T.flash=1;if(!T.fell){T.fell=1;radio(M('Стой! Край. Слушай кота.'))}}
+ // кот перебегает дальше, когда подходишь
+ const last=PATH.length-1;if(T.way<last&&Math.hypot(x-cat.position.x,z-cat.position.z)<2.6){T.way++;T.meow=0}
+ const [cx,cz]=PATH[T.way];cat.position.x+=(cx-cat.position.x)*Math.min(1,dt*3);cat.position.z+=(cz-cat.position.z)*Math.min(1,dt*3);cat.rotation.y=Math.atan2(x-cat.position.x,z-cat.position.z);
+ if((T.meow-=dt)<=0){T.meow=2.8;const dx=cat.position.x-x,dz=cat.position.z-z,dist=Math.hypot(dx,dz)||1;meow(Math.max(.05,.3-dist*.02),Math.max(-1,Math.min(1,(Math.cos(yaw)*dx-Math.sin(yaw)*dz)/dist)))}
+ if(T.way>=4&&!T.v1){T.v1=1;radio({w:'ГОЛОС',t:'Малой… левее бери. Тут короче.'},M('Это не я. Я молчал.'))}
+ if(T.way>=7&&!T.v2){T.v2=1;radio(YOU('Вы где?'),M('Сзади. Не оборачивайся, ступени мокрые.'))}
+ if(z<shed.position.z+2.6)start('shed')}
+function ending(){running=false;$('etext').textContent='Страница у тебя. Матвеич молчит. Лодка течёт, и смолить её тебе. Чемодан: '+T.items.map(k=>ITEMS[k].n).join(' и ')+'.';$('end').style.display='flex'}
+
+function begin(resume){
+ initSound();navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});
+ const s=resume&&load();$('menu').style.display=$('end').style.display='none';
+ queue=[];show(null);closeNote();move=look=null;T={items:(s&&s.items)||[]};if(s&&s.end)end3=s.end;
+ running=true;start(s&&s.step&&s.step!=='boat'?(s.step==='door'?'door':s.step):'note')}
+{let e='';try{e=localStorage.getItem('keeper3end')}catch(x){}const s=load();
+ if(e==='light'||e==='dark')end3=e;else if(s&&s.end)end3=s.end;
+ if(!end3){$('ask').style.display='flex';$('go').style.display='none'}
+ if(s&&s.step&&s.step!=='note'&&s.step!=='boat')$('cont').style.display='block'}
+$('el').onclick=()=>{end3='light';begin(false)};$('ed').onclick=()=>{end3='dark';begin(false)};
+$('go').onclick=()=>begin(false);$('cont').onclick=()=>begin(true);$('again').onclick=()=>begin(false);
+
+// ---------- управление и цикл
+let cur_=null,move=null,look=null,stepT=0;
+function nearest(){let best=null,d=1.25;for(const p of places()){const k=Math.hypot(p[0][0]-x,p[0][1]-z);if(k<d){d=k;best=p}}return best}
+$('act').onclick=()=>{if(!cur_)return;ac&&ac.resume();buzz('light');anim={t:0,d:.45};cur_[3]()};
+const keys={};addEventListener('keydown',e=>{keys[e.code]=1;if(!running||e.repeat)return;if(['Enter','Space','KeyE'].includes(e.code)){e.preventDefault();if(!next()&&e.code==='KeyE')$('act').click()}});addEventListener('keyup',e=>keys[e.code]=0);
+const el=R.domElement;
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
+el.onpointermove=e=>{if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
+ if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY}};
+el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
+Detail(scene);
+const atmo=Atmo(scene,R,lampL,{exposure:.95,halo:1.2,windows:[[0,1.7,-2.84,1.15,1.05]]});
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(running){
+  talk(dt);
+  if(T.noteOpen&&!note){T.noteOpen=false;radio(end3==='light'?M('Букву «я» задом наперёд… Это она. Маленькая.'):M('Следы к причалу. Значит, и нам туда.'));start('pack')}
+  if(T.reading&&!note){T.reading=false;reveal()}
+  if(T.step==='boat'&&!cur&&!queue.length&&!note){ending()}
+  let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),r=(keys.KeyD?1:0)-(keys.KeyA?1:0);if(move){f=-move.dy/50;r=move.dx/50}
+  const l=Math.max(1,Math.hypot(f,r));f/=l;r/=l;
+  const out=!home.visible,sp=out?2.2:2.4;
+  let nx=x+(-Math.sin(yaw)*f+Math.cos(yaw)*r)*sp*dt,nz=z+(-Math.cos(yaw)*f-Math.sin(yaw)*r)*sp*dt;
+  if(!out){nx=Math.max(-2.5,Math.min(2.5,nx));nz=Math.max(-2.5,Math.min(2.5,nz))}
+  else if(T.step!=='path'){nx=Math.max(shed.position.x-2.2,Math.min(shed.position.x+2.2,nx));nz=Math.max(shed.position.z-2.4,Math.min(shed.position.z+2.6,nz))}
+  if((f||r)&&(stepT-=dt)<=0){stepT=.55;hiss(out?420:700,'lowpass',.12,.12)}
+  x=nx;z=nz;if(T.step==='path')path(dt);
+  cur_=nearest();$('act').style.display=cur_?'block':'none';if(cur_)$('act').textContent=cur_[2];
+  $('act').style.bottom=(cur&&!note&&!(innerWidth>innerHeight&&innerHeight<=520)?$('radio').offsetHeight+46:34)+'px';
+  $('hud').textContent=T.step&&T.step!=='boat'?GOAL[T.step]():'';
+  let t=null,best=1e9;for(const p of places()){const k=Math.hypot(p[0][0]-x,p[0][1]-z);if(k<best){best=k;t=p}}
+  $('arrow').style.display=t&&!cur_&&!note?'block':'none';
+  if(t){const dx=t[0][0]-x,dz=t[0][1]-z;$('arrow').firstChild.style.transform='rotate('+Math.atan2(Math.cos(yaw)*dx-Math.sin(yaw)*dz,-Math.sin(yaw)*dx-Math.cos(yaw)*dz)+'rad)';$('arrow').lastChild.textContent=t[1]}
+  if(T.flash>0)T.flash-=dt*1.4;$('fade').style.opacity=Math.max(0,T.flash||0);
+ }else{['act','arrow','radio','diary'].forEach(i=>$(i).style.display='none');$('hud').textContent=''}
+ cam.position.set(x,1.6+(move?Math.sin(now/130)*.02:0),z);cam.rotation.set(pitch,yaw,0);
+ hands.visible=running;const lit=running&&!home.visible&&!!torchHand;if(torchHand)torchHand.visible=lit;
+ rh.position.set(.2,-.27+Math.sin(now/700)*.004,-.52);lh.position.set(-.2,-.27+Math.sin(now/700+1)*.004,-.52);rh.rotation.set(.15,.12,0);
+ if(anim){anim.t+=dt;const k=anim.t/anim.d,a=Math.sin(Math.min(1,k)*Math.PI);rh.position.z-=a*.22;rh.position.x-=a*.1;rh.position.y+=a*.08;if(k>=1)anim=null}
+ skinHands(lit?null:'rest','rest');Hands.fit(cam,hands,rh,lh,lit?.072:.2,lit?.52:.66);
+ if(snd.wavesG)snd.wavesG.gain.value=home.visible?.08:.22;
+ atmo(now);R.render(scene,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
