@@ -176,7 +176,8 @@ function hold(h,r,thumbDir,palm,at,elbow,long){fist(h,r);h.orient([-1,0,0],thumb
 const DOWN=s=>[.42*s,-.86,.28];
 const reach=(r,thumbDir)=>(h,s)=>hold(h,r,thumbDir,[0,-1,0],[0,0,-.06],DOWN(s),true);
 const POSES={
- mknife:reach(.017,[-.4,0,-.92]),mknob:reach(.02,[-1,0,0]),mpan:reach(.015,[-.25,0,-.97]),mjug:reach(.012,[-.3,.45,-.84]),
+ mknife:reach(.017,[-.4,0,-.92]),mscoop:(h,s)=>hold(h,.017,[-.9,.1,-.42],[-.35,-.5,-.8],[0,0,-.06],[.7*s,-.7,.15],true),
+ mrim:(h,s)=>hold(h,.02,[-1,0,0],[0,-1,0],[0,0,-.06],[.85*s,-.5,.04],true),mknob:reach(.02,[-1,0,0]),mpan:reach(.015,[-.25,0,-.97]),mjug:reach(.012,[-.3,.45,-.84]),
  mpinch:(h,s)=>{h.curl('index',[.55,.75,.45],.05);['middle','ring','pinky'].forEach((f,i)=>h.curl(f,[1.05+i*.1,1.3,.8],-.02*i));h.wrapThumb(V3(-.03,-.045,-.09),V3(-1,0,0),.002);
   h.hand.rotation.set(-.25,.25,-.3);h.place([0,0,0],DOWN(s),true)},
  mpress:(h,s)=>{['index','middle','ring','pinky'].forEach((f,i)=>h.curl(f,[.05,.18,.12],[.07,.02,-.04,-.1][i]));h.thumb(h.restThumb().map(v=>v.toArray()));

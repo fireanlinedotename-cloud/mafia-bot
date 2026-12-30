@@ -56,7 +56,6 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 #side{position:fixed;left:0;right:0;bottom:18%;text-align:center;color:#f3d68a;z-index:3;pointer-events:none}
 /* телефон боком: рация в левом верхнем углу, чтобы не закрывать руки */
 @media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
-#rope{position:fixed;left:50%;top:46%;width:320px;height:320px;margin:-160px 0 0 -160px;display:none;z-index:3;touch-action:none;background:#000a;border-radius:16px}
 body.mg #radio{bottom:auto;top:128px}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 4. Причал · части 1 и 2</div>
@@ -67,13 +66,13 @@ body.mg #radio{bottom:auto;top:128px}
 <div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fade"></div>
 <div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div>
 <div id="diary" class="page"></div><button id="act"></button>
-<div id="mgh"></div><div id="meter"><i></i></div><canvas id="rope" width="640" height="640"></canvas>
+<div id="mgh"></div><div id="meter"><i></i></div>
 <div id="end"><h1>Лодка у причала</h1><p>Вторая часть пройдена.</p><p id="etext" style="max-width:320px"></p><p style="opacity:.6">Дальше: вёсла, голоса за бортом и финал.</p><button id="again">Пройти ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="atmo.js?v=1"></script>
 <script src="detail.js?v=1"></script>
-<script src="hands.js?v=10"></script>
+<script src="hands.js?v=11"></script>
 <script>
 const $=id=>document.getElementById(id);
 const tg=window.Telegram&&Telegram.WebApp;
@@ -157,7 +156,7 @@ const sheet=group(-1.2,1.45,-2.92,shed);box(.34,.44,.01,0xe8dcc0,0,0,0,sheet,0x3
 const hands=new THREE.Group();cam.add(hands);
 function hand(side){const g=new THREE.Group(),SK=0xc79a7e,E=0x2a1810;box(.09,.045,.12,SK,0,0,0,g,E);for(let i=0;i<4;i++)box(.018,.025,.07,SK,-.033+i*.022,.004,-.088,g,E);cyl(.055,.075,.34,0x35566a,0,-.005,.22,g).rotation.x=Math.PI/2;g.position.set(side*.2,-.27,-.52);hands.add(g);return g}
 const rh=hand(1),lh=hand(-1);
-const skinHands=Hands.dress(rh,lh,['r:rest','l:rest']);
+const skinHands=Hands.dress(rh,lh,['r:rest','l:rest','r:mscoop','l:mrim','r:mpinch','l:mpinch']);
 let torchHand=null,anim=null;
 Hands.load(build=>{
  const R1=build(1);
@@ -284,10 +283,6 @@ function reveal(){const l=[YOU('Почерк не ваш. Это мой.'),M('�
 // ---------- часть 2: вода, смола, узел, причал
 const inner=new THREE.Shape();inner.moveTo(0,1.32);inner.quadraticCurveTo(.64,.54,.5,-1.2);inner.lineTo(-.5,-1.2);inner.quadraticCurveTo(-.64,.54,0,1.32);
 const water=mesh(new THREE.ShapeGeometry(inner),0x1d4a5c,0,.2,0,0x06141a,skiff);water.rotation.x=-Math.PI/2;water.material.transparent=true;water.material.opacity=.8;water.visible=false;
-const ladle=group(0,0,0,skiff);ladle.visible=false;{const side=mesh(new THREE.CylinderGeometry(.12,.085,.13,24,1,true),0x7d868b,0,0,0,0,ladle);side.material.side=THREE.DoubleSide;
- const floor=mesh(new THREE.CircleGeometry(.086,24),0x4c5459,0,-.064,0,0,ladle);floor.rotation.x=-Math.PI/2;
- mesh(new THREE.TorusGeometry(.12,.008,8,32),0xb9c0c4,0,.065,0,0,ladle).rotation.x=Math.PI/2}
-const scoopW=mesh(new THREE.CircleGeometry(.108,24),0x2d6e84,0,.03,0,0x06141a,ladle);scoopW.rotation.x=-Math.PI/2;cyl(.012,.012,.26,0x5a432c,0,.02,.19,ladle).rotation.x=Math.PI/2;
 // дыра на днище и смола поверх неё: холст, по которому мажут
 const tarC=document.createElement('canvas');tarC.width=tarC.height=128;const tg2=tarC.getContext('2d'),tarT=new THREE.CanvasTexture(tarC);
 const patch=new THREE.Mesh(new THREE.PlaneGeometry(.5,.5),new THREE.MeshLambertMaterial({map:tarT,transparent:true}));patch.rotation.x=-Math.PI/2;patch.position.set(0,.13,.0);skiff.add(patch);patch.visible=false;
@@ -295,17 +290,29 @@ const HOLE=[[64,30],[78,46],[72,62],[84,78],[66,98],[52,82],[58,66],[44,52],[56,
 function drawHole(){tg2.clearRect(0,0,128,128);tg2.fillStyle='#050302';tg2.beginPath();HOLE.forEach(([a,b],i)=>i?tg2.lineTo(a,b):tg2.moveTo(a,b));tg2.fill();
  tg2.strokeStyle='#c9a878';tg2.lineWidth=3;tg2.stroke();tarT.needsUpdate=true}
 const CELLS=[[64,36],[66,50],[56,52],[66,64],[76,76],[66,78],[64,90],[58,74],[72,48],[62,44]];
-const brush=group(0,0,0,skiff);brush.visible=false;cyl(.02,.024,.34,0xa9855a,0,.24,0,brush);box(.11,.05,.05,0x6b6e70,0,.075,0,brush);box(.1,.09,.04,0x2a2018,0,.015,0,brush);brush.rotation.set(.5,0,-.35);
+// черпак и кисть: рукоять проходит сквозь кулак (хват mknife), рабочий конец впереди
+const GRIP=new THREE.Vector3(0,0,-.06),U=new THREE.Vector3(-.9,0,-.44).normalize(),along=k=>GRIP.clone().addScaledVector(U,k);
+function stick(parent,r,from,to,color){const a=along(from),b=along(to),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,a.distanceTo(b),12),Hands.toon(color));
+ m.position.copy(a).lerp(b,.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),U);parent.add(m);return m}
+const part=(g,c,parent)=>{const m=new THREE.Mesh(g,Hands.toon(c));parent.add(m);return m};
+const ladle=new THREE.Group();rh.add(ladle);stick(ladle,.016,-.07,.13,0x8a6a45);
+const bowl=new THREE.Group();bowl.position.copy(along(.19));ladle.add(bowl);
+{const side=part(new THREE.CylinderGeometry(.075,.055,.08,28,1,true),0x9aa4aa,bowl);side.material.side=THREE.DoubleSide;
+ part(new THREE.CircleGeometry(.056,28),0x5a646a,bowl).rotation.x=-Math.PI/2;bowl.children[1].position.y=-.039;
+ const rim=part(new THREE.TorusGeometry(.075,.006,8,32),0xd5dde0,bowl);rim.rotation.x=Math.PI/2;rim.position.y=.04}
+const scoopW=part(new THREE.CircleGeometry(.068,28),0x3f8aa0,bowl);scoopW.rotation.x=-Math.PI/2;scoopW.position.y=.018;
+const brush=new THREE.Group();rh.add(brush);stick(brush,.014,-.08,.12,0xa9855a);stick(brush,.02,.12,.15,0x8d9296);stick(brush,.027,.15,.2,0x1b130b);
+ladle.visible=brush.visible=false;
 const ray=new THREE.Raycaster();
 function down(px,py,pz){x=shed.position.x+px;z=shed.position.z+pz;yaw=0;pitch=py}
 // камера в мини-игре смотрит сверху в лодку
 const overBoat=()=>({p:skiff.localToWorld(new THREE.Vector3(0,1.45,.75)),l:skiff.localToWorld(new THREE.Vector3(0,.1,-.05))});
 let mg=null,saved=null;
-function play2(type,text,data){mg=Object.assign({type},data);document.body.classList.add('mg');$('mgh').textContent=text;$('mgh').style.display='block';$('meter').style.display=type==='knot'?'none':'block';meter(0);move=look=null}
-function stopMg(){mg=null;document.body.classList.remove('mg');['mgh','meter','rope'].forEach(i=>$(i).style.display='none');ladle.visible=brush.visible=false}
+function play2(type,text,data){anim=null;mg=Object.assign({type},data);document.body.classList.add('mg');$('mgh').textContent=text;$('mgh').style.display='block';$('meter').style.display=type==='knot'?'none':'block';meter(0);move=look=null}
+function stopMg(){mg=null;document.body.classList.remove('mg');['mgh','meter'].forEach(i=>$(i).style.display='none');ladle.visible=brush.visible=rig.visible=false}
 const meter=k=>$('meter').firstChild.style.width=Math.min(100,k*100)+'%';
 function bail(){setStep('bail');scene.updateMatrixWorld();play2('bail','Черпай: проведи пальцем вниз, потом вверх.',{n:0,full:false,y:null,anim:0});ladle.visible=true}
-function tar(){stopMg();setStep('tar');drawHole();patch.visible=true;scene.updateMatrixWorld();play2('tar','Смоли дыру: води пальцем по ней.',{done:new Set(),last:null});brush.visible=true;brush.position.set(.25,.2,.3);radio(M('Вот она. Смолу клади густо, от краёв к середине.'))}
+function tar(){stopMg();setStep('tar');drawHole();patch.visible=true;scene.updateMatrixWorld();play2('tar','Смоли дыру: води пальцем по ней.',{done:new Set(),last:null,ptr:[innerWidth*.62,innerHeight*.6]});brush.visible=true;radio(M('Вот она. Смолу клади густо, от краёв к середине.'))}
 function knot(){stopMg();setStep('knot');play2('knot','Узел: веди конец по точкам 1 → 2 → 3 → 4.',{i:0,path:[],on:false});$('rope').style.display='block';drawRope();
  radio(M('Теперь узел. Беседочный. Лиса из норы, вокруг дерева и обратно в нору.'))}
 function boatDone(){stopMg();buzz('heavy');tone('triangle',420,860,.2,.3);radio(M('Держит. Молодец.'),M('Я на причале. Выходи. И слушай: на воду не смотри.'));T.step='out';save()}
@@ -320,30 +327,79 @@ function mgPointer(e,start){
    if(mg.n>=6)tar()}
   else if((!mg.full&&d<0)||(mg.full&&d>0))mg.y=e.clientY}
  else if(mg.type==='tar'){
+  mg.ptr=[e.clientX,e.clientY];
   ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);const h=ray.intersectObject(patch)[0];
   if(!h){mg.last=null;return}
   const u=h.uv.x*128,v=(1-h.uv.y)*128;tg2.strokeStyle='#171009';tg2.lineCap='round';tg2.lineWidth=17;tg2.beginPath();const [a,b]=start||!mg.last?[u,v]:mg.last;tg2.moveTo(a,b);tg2.lineTo(u+.1,v);tg2.stroke();tarT.needsUpdate=true;mg.last=[u,v];
-  brush.position.copy(skiff.worldToLocal(h.point.clone()));brush.position.y+=.03;if(Math.random()<.06)hiss(350,'lowpass',.12,.15);
+  if(Math.random()<.06)hiss(350,'lowpass',.12,.15);
   CELLS.forEach(([cx,cy],i)=>{if(Math.hypot(cx-u,cy-v)<10)mg.done.add(i)});meter(mg.done.size/CELLS.length);
   if(mg.done.size>=CELLS.length){buzz('medium');knot()}}}
-// узел рисуется на отдельном холсте
-const rope=$('rope'),rg=rope.getContext('2d'),PTS=[[250,330],[420,200],[210,160],[330,420]];
-function drawRope(){
- rg.clearRect(0,0,640,640);rg.lineCap=rg.lineJoin='round';
- const line=(c,w,f)=>{rg.strokeStyle=c;rg.lineWidth=w;rg.beginPath();f();rg.stroke()};
- line('#5a432c',80,()=>{rg.moveTo(320,60);rg.lineTo(320,590)});                                   // столб — «дерево»
- const r=(w,c,f)=>{line('#2a2014',w+8,f);line(c,w,f)};
- r(26,'#c9b183',()=>{rg.moveTo(40,600);rg.quadraticCurveTo(80,420,200,380);rg.ellipse(250,360,70,44,.4,Math.PI*.8,Math.PI*2.7)});      // коренной конец с петлёй-«норой»
- const p=[PTS[0],...PTS.slice(0,mg?mg.i:0),...(mg&&mg.path.length?[mg.path[mg.path.length-1]]:[])];
- if(p.length>1)r(24,'#e0cc9c',()=>{rg.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i];rg.quadraticCurveTo((a[0]+b[0])/2+(b[1]-a[1])*.22,(a[1]+b[1])/2-(b[0]-a[0])*.22,b[0],b[1])}});
- rg.font='bold 34px Georgia';rg.textAlign='center';rg.textBaseline='middle';
- PTS.forEach(([a,b],i)=>{const done=mg&&i<mg.i;rg.fillStyle=done?'#2f7a4c':i===(mg?mg.i:0)?'#f3d68a':'#d8ccae';rg.beginPath();rg.arc(a,b,30,0,7);rg.fill();rg.fillStyle='#222';rg.fillText(i+1,a,b+2)})}
-const ropeAt=e=>{const r=rope.getBoundingClientRect();return[(e.clientX-r.left)*640/r.width,(e.clientY-r.top)*640/r.height]};
-function ropeMove(e){if(!mg||mg.type!=='knot'||!mg.on)return;const p=ropeAt(e);mg.path=[p];const t=PTS[mg.i];
- if(t&&Math.hypot(p[0]-t[0],p[1]-t[1])<52){mg.i++;mg.path=[];buzz('light');tone('triangle',300+mg.i*90,500+mg.i*110,.07,.2)}
- drawRope();if(mg.i>=PTS.length){mg.on=false;const m=mg;setTimeout(()=>{if(mg===m)boatDone()},500)}}
-rope.onpointerdown=e=>{rope.setPointerCapture(e.pointerId);if(mg){mg.on=true;ropeMove(e)}};rope.onpointermove=ropeMove;
-rope.onpointerup=rope.onpointercancel=()=>{if(mg&&mg.type==='knot'){mg.on=false;mg.path=[];drawRope()}};
+// ---------- узел: верёвка вокруг столба
+const KNOT=new THREE.Vector3(shed.position.x-1,.72,shed.position.z+1.1);
+cyl(.085,.1,1.02,0x4a3826,shed.position.x-1,.5,shed.position.z+1.1,yard,18);cyl(.098,.098,.05,0x2c3033,shed.position.x-1,1.02,shed.position.z+1.1,yard,18);
+const rig=new THREE.Group();rig.position.copy(KNOT);yard.add(rig);rig.visible=false;
+const twist=paint(64,64,g=>{g.fillStyle='#d9c08c';g.fillRect(0,0,64,64);g.strokeStyle='#8a7045';g.lineWidth=9;for(let i=-64;i<128;i+=21){g.beginPath();g.moveTo(i,64);g.lineTo(i+40,0);g.stroke()}});
+twist.wrapS=twist.wrapT=THREE.RepeatWrapping;
+const V=(a,b,c)=>new THREE.Vector3(a,b,c);
+function tube(mesh_,pts){const c=new THREE.CatmullRomCurve3(pts,false,'centripetal'),L=c.getLength();
+ const g=new THREE.TubeGeometry(c,Math.max(12,Math.round(L*130)),.019,10);const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*L*16);
+ mesh_.geometry.dispose();mesh_.geometry=g;return mesh_}
+const ropeMat=new THREE.MeshLambertMaterial({map:twist,emissive:0x2a2012});
+const ropeM=()=>{const m=new THREE.Mesh(new THREE.BufferGeometry(),ropeMat);m.frustumCulled=false;rig.add(m);return m};
+const standing=ropeM(),free=ropeM(),endBall=new THREE.Mesh(new THREE.SphereGeometry(.024,12,10),ropeMat);rig.add(endBall);
+const LOOP=V(-.06,-.06,.135);
+function loopPts(r){const p=[V(-.56,-.72,.16),V(-.3,-.36,.17),V(-.14,-.16,.14)];
+ for(let i=0;i<=10;i++){const a=Math.PI*1.25-i/10*Math.PI*2.15;p.push(V(LOOP.x+Math.cos(a)*r*1.15,LOOP.y+Math.sin(a)*r,LOOP.z-.02+i*.004))}return p}
+// 1: снизу в «нору», 2: за столб справа, 3: выйти слева, 4: обратно в нору
+const PTS=[V(-.055,-.02,.15),V(.17,.14,.05),V(-.17,.19,.05),V(-.02,-.1,.17)];
+const VIA=[[],[],[V(.09,.2,-.11),V(-.08,.215,-.11)],[V(-.11,.04,.13)]];
+const marks=PTS.map((p,i)=>{const t=paint(64,64,g=>{g.fillStyle='#fff';g.beginPath();g.arc(32,32,30,0,7);g.fill();g.fillStyle='#222';g.font='bold 36px Georgia';g.textAlign='center';g.textBaseline='middle';g.fillText(i+1,32,34)});
+ const o=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,transparent:true,fog:false}));o.position.copy(p);o.renderOrder=5;rig.add(o);return o});
+const TAIL=V(.2,-.3,.17);
+function drawRope(){if(!mg||mg.type!=='knot')return;
+ const k=mg.tight||0;tube(standing,loopPts(.085-.04*k));
+ const p=[V(.34,-.72,.15),V(.12,-.4,.17),V(-.04,-.17,.11)];
+ for(let i=0;i<mg.i;i++)p.push(...VIA[i],PTS[i].clone().lerp(LOOP,i===0||i===3?k*.5:0));
+ const tip=mg.i>=PTS.length?V(.1,-.24+.0*k,.18):mg.tip;
+ if(!p[p.length-1].equals(tip))p.push(tip.clone());
+ tube(free,p);endBall.position.copy(p[p.length-1]);
+ marks.forEach((o,i)=>{o.material.color.set(i<mg.i?0x3fa86a:i===mg.i?0xffdf7a:0xc9bfa6);o.scale.setScalar(i===mg.i?.062+Math.sin(performance.now()/160)*.006:.048);o.visible=mg.i<PTS.length})}
+const overKnot=()=>({p:KNOT.clone().add(V(0,.3,.86)),l:KNOT.clone().add(V(0,-.04,0))});
+const onScreen=v=>{const q=rig.localToWorld(v.clone()).project(cam);return[(q.x+1)*innerWidth/2,(1-q.y)*innerHeight/2]};
+function knot(){stopMg();setStep('knot');rig.visible=true;play2('knot','Узел: веди конец по точкам 1 → 2 → 3 → 4.',{i:0,on:false,tip:TAIL.clone(),tight:0});
+ const v=overKnot();cam.position.copy(v.p);cam.lookAt(v.l);scene.updateMatrixWorld(true);drawRope();
+ radio(M('Теперь узел. Беседочный. Лиса из норы, вокруг дерева и обратно в нору.'))}
+function ropeMove(e){if(!mg.on||mg.i>=PTS.length)return;
+ ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
+ const plane=new THREE.Plane(V(0,0,1),-(KNOT.z+.17)),hit=ray.ray.intersectPlane(plane,V(0,0,0));if(!hit)return;mg.tip.copy(rig.worldToLocal(hit));
+ const t=onScreen(PTS[mg.i]);
+ if(Math.hypot(e.clientX-t[0],e.clientY-t[1])<38){mg.tip.copy(PTS[mg.i]);mg.i++;buzz('light');tone('triangle',300+mg.i*90,500+mg.i*110,.07,.2);
+  if(mg.i>=PTS.length){mg.on=false;buzz('medium')}}
+ drawRope()}
+// где руки и инструмент во время дела: точка на экране → место в пространстве камеры
+const camAt=(sx,sy,d)=>{const h=Math.tan(cam.fov*Math.PI/360)*d;return V((sx/innerWidth*2-1)*h*cam.aspect,(1-sy/innerHeight*2)*h,-d)};
+const PINCH=s=>{const v=V(-.03,-.045,-.09).applyEuler(new THREE.Euler(-.25,.25,-.3));v.x*=s;return v};
+function mgHands(dt,now){
+ hands.position.set(0,0,0);rh.rotation.set(0,0,0);lh.rotation.set(0,0,0);
+ const up=cam.quaternion.clone().invert();
+ if(mg.type==='knot'){
+  if(mg.i>=PTS.length){mg.tight=Math.min(1,mg.tight+dt*1.4);drawRope();if(mg.tight>=1&&!mg.over){mg.over=.5}if(mg.over&&(mg.over-=dt)<=0){boatDone();return}}else drawRope();
+  const tip=mg.i>=PTS.length?V(.1,-.24,.18):mg.tip;
+  const swap=tip.x<-.07&&tip.y>.02;          // за столбом конец перехватывает левая рука
+  const at_=v=>cam.worldToLocal(rig.localToWorld(v.clone()));
+  rh.position.copy(at_(swap?V(.15,-.3,.17):tip)).sub(PINCH(1));
+  lh.position.copy(at_(swap?tip:V(-.14,-.16,.14))).sub(PINCH(-1));
+  return skinHands('mpinch','mpinch')}
+ const tipLocal=mg.type==='bail'?along(.19):along(.2);let sx,sy;
+ if(mg.type==='bail'){mg.anim=Math.max(0,mg.anim-dt*1.8);const a=Math.sin(mg.anim*Math.PI);water.position.y=.3-mg.n*.028;scoopW.visible=mg.full||mg.anim>.5;
+  mg.k=(mg.k||0)+((mg.full?0:1)-(mg.k||0))*Math.min(1,dt*9);                 // 1: черпак внизу у воды, 0: поднят
+  sx=innerWidth*(.44+a*.3);sy=innerHeight*(.47+mg.k*.14-a*.08);
+  bowl.quaternion.copy(up).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,-a*1.9)))}
+ else{[sx,sy]=mg.ptr}
+ const d=mg.type==='bail'?.86:.9;rh.position.copy(camAt(sx,sy,d)).sub(tipLocal);
+ const rim=skiff.localToWorld(V(-.56,.47,.12)).project(cam);                  // левая держится за борт
+ lh.position.copy(camAt(Math.max(innerWidth*.15,(rim.x+1)*innerWidth/2),(1-rim.y)*innerHeight/2,.92)).sub(V(0,0,-.06));
+ skinHands('mscoop','mrim')}
 
 // ---------- причал и Матвеич
 const DOCK=200,dock=group(DOCK,0,0);dock.visible=false;
@@ -417,10 +473,10 @@ function nearest(){let best=null,d=1.25;for(const p of places()){const k=Math.hy
 $('act').onclick=()=>{if(!cur_)return;ac&&ac.resume();buzz('light');anim={t:0,d:.45};cur_[3]()};
 const keys={};addEventListener('keydown',e=>{keys[e.code]=1;if(!running||e.repeat)return;if(['Enter','Space','KeyE'].includes(e.code)){e.preventDefault();if(!next()&&e.code==='KeyE')$('act').click()}});addEventListener('keyup',e=>keys[e.code]=0);
 const el=R.domElement;
-el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);if(mg){mgPointer(e,true);return}const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
-el.onpointermove=e=>{if(mg){if(e.buttons||e.pointerType==='touch')mgPointer(e,false);return}if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);if(mg){if(mg.type==='knot'){mg.on=true;ropeMove(e)}else mgPointer(e,true);return}const o={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};if(e.clientX<innerWidth/2&&!move)move=o;else look=o};
+el.onpointermove=e=>{if(mg){if(e.buttons||e.pointerType==='touch'){if(mg.type==='knot')ropeMove(e);else mgPointer(e,false)}return}if(move&&e.pointerId===move.id){move.dx=e.clientX-move.x;move.dy=e.clientY-move.y}
  if(look&&e.pointerId===look.id){yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY}};
-el.onpointerup=el.onpointercancel=e=>{if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
+el.onpointerup=el.onpointercancel=e=>{if(mg&&mg.type==='knot'){mg.on=false;if(mg.i<PTS.length){mg.tip.copy(mg.i?PTS[mg.i-1]:TAIL)}}if(move&&e.pointerId===move.id)move=null;if(look&&e.pointerId===look.id)look=null};
 Detail(scene);
 const atmo=Atmo(scene,R,lampL,{exposure:.95,halo:1.2,windows:[[0,1.7,-2.84,1.15,1.05]]});
 let last=performance.now();
@@ -447,18 +503,17 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
   let t=null,best=1e9;for(const p of places()){const k=Math.hypot(p[0][0]-x,p[0][1]-z);if(k<best){best=k;t=p}}
   $('arrow').style.display=t&&!cur_&&!note?'block':'none';
   if(t){const dx=t[0][0]-x,dz=t[0][1]-z;$('arrow').firstChild.style.transform='rotate('+Math.atan2(Math.cos(yaw)*dx-Math.sin(yaw)*dz,-Math.sin(yaw)*dx-Math.cos(yaw)*dz)+'rad)';$('arrow').lastChild.textContent=t[1]}
-  if(mg){cur_=null;$('act').style.display=$('arrow').style.display='none';
-   if(mg.type==='bail'){mg.anim=Math.max(0,mg.anim-dt*2);water.position.y=.3-mg.n*.028;const a=Math.sin(mg.anim*Math.PI);scoopW.visible=mg.full;ladle.position.set(.12+a*.55,(mg.full?.22:.45)+a*.3,.15)}}
+  if(mg){cur_=null;$('act').style.display=$('arrow').style.display='none';}
   if(T.flash>0)T.flash-=dt*1.4;$('fade').style.opacity=Math.max(0,T.flash||0);
  }else{['act','arrow','radio','diary'].forEach(i=>$(i).style.display='none');$('hud').textContent=''}
  cam.position.set(x,1.6+(move?Math.sin(now/130)*.02:0),z);cam.rotation.set(pitch,yaw,0);
- if(mg){const v=overBoat();cam.position.copy(v.p);cam.lookAt(v.l)}
+ if(mg){const v=mg.type==='knot'?overKnot():overBoat();cam.position.copy(v.p);cam.lookAt(v.l)}
  const close=running&&dock.visible&&T.step==='talk',fov=close?44:72;
  if(Math.abs(cam.fov-fov)>.1){cam.fov+=(fov-cam.fov)*Math.min(1,dt*2.2);cam.updateProjectionMatrix()}
- hands.visible=running&&!mg&&!close;const lit=running&&!mg&&!home.visible&&!!torchHand;if(torchHand)torchHand.visible=lit;
+ hands.visible=running&&!close;const lit=running&&!mg&&!home.visible&&!!torchHand;if(torchHand)torchHand.visible=lit;
  rh.position.set(.2,-.27+Math.sin(now/700)*.004,-.52);lh.position.set(-.2,-.27+Math.sin(now/700+1)*.004,-.52);rh.rotation.set(.15,.12,0);
  if(anim){anim.t+=dt;const k=anim.t/anim.d,a=Math.sin(Math.min(1,k)*Math.PI);rh.position.z-=a*.22;rh.position.x-=a*.1;rh.position.y+=a*.08;if(k>=1)anim=null}
- skinHands(lit?null:'rest','rest');Hands.fit(cam,hands,rh,lh,lit?.072:.2,lit?.52:.66);
+ if(mg){cam.updateMatrixWorld();mgHands(dt,now)}else{skinHands(lit?null:'rest','rest');Hands.fit(cam,hands,rh,lh,lit?.072:.2,lit?.52:.66)}
  if(snd.wavesG)snd.wavesG.gain.value=home.visible?.08:.22;
  if(mg)torch.intensity=1.2;else if(!home.visible)torch.intensity=dock.visible?1.15:2.6;
  atmo(now);R.render(scene,cam)}
