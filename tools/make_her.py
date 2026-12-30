@@ -390,6 +390,7 @@ def ribbon(P,w,col):
     c=np.repeat(col*(1+sheen)[:,None],2,axis=0)
     return v,np.array(f),c
 CC=HC+V(0,.045,-.022); CR=V(.160,.180,.178)          # «кожа головы», по которой лежат волосы
+FC=V(0,-.02,.14); FR=(.148,.218,.170)     # вырез под лицо
 def make_hair():
     Vs,Fs,Cs=[],[],[]; base=0
     def add(v,f,c):
@@ -430,13 +431,29 @@ def make_hair():
         clump(phi,rng.uniform(1.42,1.72),rng.uniform(.006,.014),n=4,w=.004,spread=.009)
     for phi,y in ((.10,1.70),(-.55,1.80),(.27,1.60)):   # отдельные прилипшие волоски
         clump(phi,y,.008,n=2,w=.0014,spread=.006,shade=1.3)
+    # линия лба: две завесы от прямого пробора к вискам и вниз
+    for sg in (-1,1):
+        for i in range(54):
+            u=(i+rng.random())/54                                   # 0 — край лба, 1 — вглубь к макушке
+            y0=.138+.052*u+rng.uniform(-.004,.004); x0=.008+sg*rng.uniform(.000,.007)
+            p0=V(x0,y0,face_z(V(x0),V(y0),False)[0]-.0004)
+            p1=V(sg*(.070+.030*u)+rng.uniform(-.008,.008),.112+.060*u+rng.uniform(-.012,.014),.150-.075*u)
+            p2=V(sg*(.150+rng.uniform(-.006,.010)),.030+.060*u,.085-.085*u)
+            p3=V(sg*(.160+rng.uniform(-.004,.026)),rng.uniform(-.40,-.22),.055-.085*u+rng.uniform(-.02,.02))
+            t=np.linspace(0,1,22)[:,None]
+            P=HC+(1-t)**3*p0+3*t*(1-t)**2*p1+3*t**2*(1-t)*p2+t**3*p3
+            P[:,0]+=np.sin(t[:,0]*9+i)*.007*t[:,0]**2
+            off=rng.uniform(.003,.010)
+            P[1:]=push(P[1:],off); P[1:-1]=(P[:-2]+2*P[1:-1]+P[2:])/4
+            w=rng.uniform(.0016,.0030) if u<.18 else rng.uniform(.0034,.0058)
+            add(*ribbon(P,w*np.clip(t[:,0]*9,.3,1),V(12,18,23)*rng.uniform(.95,1.3)))
     v=np.concatenate(Vs);f=np.concatenate(Fs);c=np.concatenate(Cs)
     hair=paint(trimesh.Trimesh(v,f,process=False),c)
     def cap_(p):
         d=ell(CC,CR-.004)(p)
-        face=ell(HC+V(0,-.05,.14),(.112,.170,.140))(p)
+        face=ell(HC+FC,FR)(p)
         return smax(smax(d,-face,.012),(HC[1]-.07)-p[:,1],.02)
-    cp=mesh(cap_,HC+V(-.19,-.11,-.23),HC+V(.19,.26,.19),.007,1800)
+    cp=mesh(cap_,HC+V(-.19,-.11,-.23),HC+V(.19,.26,.19),.006,3200)
     q=cp.vertices
     paint(cp,V(11,17,22)*(1+.3*noise(q*V(5,1,5),12,9)+.7*np.exp(-((q[:,1]-(HC[1]+.135))/.028)**2))[:,None])
     return trimesh.util.concatenate([cp,hair])
