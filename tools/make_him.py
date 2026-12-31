@@ -1,4 +1,4 @@
-"""Модель Матвеича -> webapp/him.glb. Запуск из корня: python3 tools/make_him.py
+"""Модель Матвеича -> webapp/him2.glb. Запуск из корня: python3 tools/make_him.py
 Помощники (поля расстояний, сетки, кисти) берутся из make_her.py."""
 src=open('tools/make_her.py',encoding='utf-8').read()
 exec(src[:src.index('# ---------- голова')])
@@ -195,8 +195,52 @@ def coat_front(x,y):
         else: hi=m
     return lo
 
-body=make_body(); head=make_head()
+# ---------- сидячая поза (для лодки): верх тот же, ниже пояса колени вперёд, кисти на коленях
+DY=-.32
+def make_sit():
+    up=lambda p: smax(coat_sdf(p-V(0,DY,0)), (.73+DY)-p[:,1], .03)
+    arms=[]
+    for s in (-1,1):
+        sh=V(s*.185,1.415+DY,-.012); el=V(s*.285,.80,.035); wr=V(s*.165,.672,.235); d_=(wr-el)/np.linalg.norm(wr-el)
+        def f(p,sh=sh,el=el,wr=wr,d_=d_):
+            d=cap(sh,el,.064,.050)(p); d=smin(d,cap(el,wr,.050,.046)(p),.018)
+            d=smin(d,cap(wr-d_*.035,wr,.053,.053)(p),.004)
+            return smax(d,(p-wr)@d_-.004,.005)
+        arms.append((f,wr,s))
+    def coat(p):
+        d=up(p)
+        for s in (-1,1):
+            d=smin(d,cap((s*.085,.485,-.02),(s*.135,.535,.33),.100,.078)(p),.075)   # бёдра под тулупом
+        d=d+.0035*np.exp(-((p[:,0]+.018)/.0055)**2)*(p[:,2]>0)*(p[:,1]>.62)
+        for f,_,_ in arms: d=smin(d,f(p),.030)
+        return d
+    m=mesh(coat,(-.37,.33,-.22),(.37,1.30,.46),.0062,21000)
+    p=m.vertices
+    col=COAT*(ao(coat,m,(.015,.04,.08))*(1+.09*noise(p,16,13)+.04*noise(p,70,14)))[:,None]
+    col*=(1-.30*np.exp(-((p[:,0]+.018)/.009)**2)*(p[:,2]>0)*(p[:,1]>.62))[:,None]
+    parts=[paint(m,col)]
+    for y in (1.36,1.22,1.08):
+        b=trimesh.creation.icosphere(subdivisions=2,radius=.017); b.apply_scale((1,1,.45)); b.apply_translation((.012,y+DY,coat_front(.012,y)+.004))
+        parts.append(paint(b,np.tile(V(34,28,22),(len(b.vertices),1))))
+    for f,wr,s in arms:
+        h=make_hand(s,V(0,0,0),40+s)
+        T1=trimesh.transformations.rotation_matrix(np.radians(-78),[1,0,0]); T2=trimesh.transformations.rotation_matrix(np.radians(90*s),[0,0,1])
+        h.apply_transform(T2@T1); h.apply_translation(wr+V(0,0,-.006))
+        v=h.vertices
+        parts.append(paint(h,SKIN*.94*(1+.08*noise(v,45,20+s)+.05*noise(v,140,21))[:,None]))
+        knee=V(s*.135,.53,.34); ankle=V(s*.15,.11,.40)
+        leg=lambda q,k=knee,a=ankle: cap(k,a,.070,.056)(q)
+        l=mesh(leg,(min(0,s*.25),.04,.26),(max(0,s*.25),.62,.48),.007,1500)
+        lc=V(24,27,24)*(1+.08*noise(l.vertices,30,22))[:,None]; parts.append(paint(l,lc))
+        boot=lambda q,s=s: smax(smin(ell((s*.15,.062,.45),(.070,.062,.125))(q),cap((s*.15,.22,.40),(s*.15,.07,.40),.068,.064)(q),.035),.012-q[:,1],.006)
+        bt=mesh(boot,(s*.15-.1,0,.30),(s*.15+.1,.30,.60),.006,1400)
+        bc=V(30,36,30)*(ao(boot,bt)*(1+.08*noise(bt.vertices,40,23)))[:,None]; bc[bt.vertices[:,1]<.035]*=.5
+        parts.append(paint(bt,bc))
+    return trimesh.util.concatenate(parts)
+
+body=make_body(); head=make_head(); sit=make_sit()
 head.apply_translation(-V(0,1.50,0))       # голова вращается вокруг шеи
 sc=trimesh.Scene(); sc.add_geometry(body,node_name='body',geom_name='body'); sc.add_geometry(head,node_name='head',geom_name='head')
-open('webapp/him.glb','wb').write(sc.export(file_type='glb',include_normals=False))
+sc.add_geometry(sit,node_name='sit',geom_name='sit')
+open('webapp/him2.glb','wb').write(sc.export(file_type='glb',include_normals=False))
 print('faces',len(body.faces),len(head.faces))
