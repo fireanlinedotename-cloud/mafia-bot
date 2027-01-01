@@ -60,6 +60,8 @@ body.mg #radio{bottom:auto;top:128px}
 body.mg.row #radio{top:124px}
 /* боком рация не должна лежать там, откуда начинают гребок */
 @media (orientation:landscape) and (max-height:520px){body.mg.row #radio{top:8px;width:min(250px,30vw)}}
+/* телефон боком, мини-игры: рация в верхнем углу, не на предметах и не там, где водят пальцем */
+@media (orientation:landscape) and (max-height:520px){body.mg #radio,body.mg.low #radio{top:8px;bottom:auto;width:min(250px,30vw)}body.mg #mgh{left:270px;right:270px}}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 4. Причал</div>
 <div class="page" style="font-style:normal">Смена кончилась. Матвеич впервые за тридцать один год собирается вниз.</div>

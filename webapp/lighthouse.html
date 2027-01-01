@@ -48,6 +48,8 @@ body.mg #radio{bottom:auto;top:128px}body.mg.low #radio{top:auto;bottom:12px}
 @media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
 /* ночная виньетка: края кадра уходят в холодную темноту */
 #grade{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse 85% 75% at 50% 46%,transparent 45%,rgba(3,10,22,.45) 78%,rgba(2,6,14,.82) 100%);-webkit-mask-image:linear-gradient(#000 48%,transparent 72%);mask-image:linear-gradient(#000 48%,transparent 72%)}
+/* телефон боком, мини-игры: рация в верхнем углу, не на предметах и не там, где водят пальцем */
+@media (orientation:landscape) and (max-height:520px){body.mg #radio,body.mg.low #radio{top:8px;bottom:auto;width:min(250px,30vw)}body.mg #mgh{left:270px;right:270px}}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 1. Вакансия</div>
 <div class="page" style="font-style:normal;text-align:center"><b>ТРЕБУЕТСЯ СМОТРИТЕЛЬ МАЯКА</b><br><br>Жильё, чай, кот.<br>Опыт не нужен. Лодка за наш счёт.<br><br><i>Спросить Матвеича.</i></div>

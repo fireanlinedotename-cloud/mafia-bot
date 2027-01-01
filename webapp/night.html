@@ -57,6 +57,10 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 #side{position:fixed;left:0;right:0;bottom:18%;text-align:center;color:#f3d68a;z-index:3;pointer-events:none}
 /* телефон боком: рация в левом верхнем углу, чтобы не закрывать руки */
 @media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
+/* телефон боком, мини-игры: рация в верхнем углу, не на предметах и не там, где водят пальцем */
+@media (orientation:landscape) and (max-height:520px){body.mg #radio,body.mg.low #radio{top:8px;bottom:auto;width:min(250px,30vw)}body.mg #mgh{left:270px;right:270px}}
+/* лист для подписи не под рацией */
+@media (min-height:521px){#pad{top:max(40%,370px)}}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 3. Ночная смена</div>
 <div class="page" style="font-style:normal">Чай выпит. Матвеич ушёл спать, рация осталась. До шести утра маяк твой.</div>
