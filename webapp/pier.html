@@ -57,7 +57,9 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 /* телефон боком: рация в левом верхнем углу, чтобы не закрывать руки */
 @media (orientation:landscape) and (max-height:520px){#radio{left:10px;right:auto;bottom:auto;top:10px;margin:0;width:min(300px,38vw)}#radio:before{display:none}}
 body.mg #radio{bottom:auto;top:128px}
-body.mg.row #radio{top:112px}
+body.mg.row #radio{top:124px}
+/* боком рация не должна лежать там, откуда начинают гребок */
+@media (orientation:landscape) and (max-height:520px){body.mg.row #radio{top:8px;width:min(250px,30vw)}}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 4. Причал</div>
 <div class="page" style="font-style:normal">Смена кончилась. Матвеич впервые за тридцать один год собирается вниз.</div>
@@ -427,8 +429,6 @@ function setOar(o,dt){const d=o.userData;d.k=Math.min(1,d.k+dt*1.5);const a=d.k*
 box(1.12,.07,.3,0x5a432c,0,.45,-1.04,sea);
 // Матвеич на корме: ноги уходят под настил, над бортом сидящий человек
 const him2=group(0,.108,-1.02,sea);let himHead2=null;
-Assets.model('him2.glb',g=>{g.scene.traverse(o=>{if(!o.isMesh)return;o.geometry.computeVertexNormals();o.material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,emissive:0x0c0a08});o.frustumCulled=false});
- g.scene.getObjectByName('body').visible=false;himHead2=g.scene.getObjectByName('head');himHead2.position.set(0,1.18,0);him2.add(g.scene)});
 const buoy=group(-1.15,0,-3.4,sea);cyl(.2,.28,.5,0x9c2f22,0,.2,0,buoy);cyl(.21,.23,.12,0xd8d0b0,0,.32,0,buoy);cyl(.025,.025,.5,0x2c3033,0,.7,0,buoy);ball(.06,0xffdca0,0,.98,0,buoy,0xffb561);
 // она: та же, что в люке
 const her=group(.72,-2.4,-3.1,sea);her.visible=false;
@@ -455,9 +455,9 @@ function answered(){const r=ROUNDS[T.round];if(choice==='again'){choice='';T.aga
  else{T.flash=1;hiss(260,'lowpass',.9,1.1);buzz('heavy');mg.n=Math.max(0,mg.n-2);meter(mg.n/NEED);radio(M(r.no),M('Лодку качнуло, нас отнесло. Греби.'));T.asked=false;T.wait=mg.n+2}
  choice=''}
 const NEED=16,AT=[4,9,14];
-function stroke(side){if(!mg||mg.type!=='row'||cur||queue.length||note)return;
+function stroke(side){if(!mg||mg.type!=='row'||note||(T.asked&&(cur||queue.length)))return;
  const o=oars[side==='L'?0:1];if(o.userData.k<.7)return;o.userData.k=0;hiss(500,'lowpass',.5,.45);buzz('light');
- if(side===mg.last){mg.turn+=side==='L'?.12:-.12;if(!T.warned){T.warned=1;radio(M('Кругами пойдём. Левым, потом правым.'))}}else{mg.n++;mg.turn*=.5}
+ if(side===mg.last){mg.turn+=side==='L'?.12:-.12;if(!T.warned){T.warned=1;radio(M('Кругами пойдём. Левым, потом правым.'))}}else{if(mg.n<(T.round<3?Math.max(AT[T.round],T.wait):NEED))mg.n++;mg.turn*=.5}
  mg.last=side;meter(mg.n/NEED)}
 function toSea(){stopMg();T.flash=1.4;x=SEA;z=.98;yaw=0;pitch=-.2;T.round=0;T.asked=false;T.wait=0;T.warned=0;choice='';her.visible=false;her.position.set(.72,-2.4,-3.1);faceStep(0);
  him2.position.set(0,.108,-1.02);him2.rotation.set(0,0,0);T.develop=0;T.scene=0;T.end='';T.stood=0;if(him2.children[0]){const g=him2.children[0];g.getObjectByName('body').visible=false;g.getObjectByName('sit').visible=true;himHead2.position.set(0,1.18,0)}setStep('sea');
@@ -486,7 +486,7 @@ function seaStep(dt,now){
    if(T.end==='go'){const g=him2.children[0];if(g&&!T.stood){T.stood=1;g.getObjectByName('body').visible=true;g.getObjectByName('sit').visible=false;himHead2.position.set(0,1.5,0);him2.position.y=-.25}him2.rotation.y+=(Math.PI+.25-him2.rotation.y)*Math.min(1,dt*2);if(!cur&&!queue.length){T.t+=dt;him2.position.z-=dt*.7;him2.position.x+=dt*.2;her.position.z-=dt*.7}}
    else if(!cur&&!queue.length){T.t+=dt;if(T.end==='stay'){her.position.y-=dt*1.4;her.position.y=Math.max(-2.4,her.position.y)}else if(T.t<.1){[0,900].forEach(d=>setTimeout(()=>tone('sawtooth',98,96,.25,1.1),d))}}
    if(T.t>3.4)ending()}}}
-function atBuoy(){stopMg();T.step='buoy';T.scene=1;her.visible=true;hiss(300,'lowpass',.8,2);
+function atBuoy(){stopMg();setStep('buoy');T.scene=1;her.visible=true;hiss(300,'lowpass',.8,2);
  radio(M('Буй. Здесь.'),{w:'ГОЛОС',t:'Пап?'},M('Стоит. За спиной у меня, да? Лица не разберу…'),M('Погоди. Конверт. Последний. Я его не открывал.'))}
 const SAY={
  go:()=>[YOU('Идите. Она ждёт.'),M('А лампа?'),YOU('Я зажгу.'),M(T.items.includes('ticket')?'Билет при мне. Просроченный… Авось пустят.':'Без билета… Ну, авось пустят.'),M('Малой. Смену сдал.')],
@@ -508,7 +508,9 @@ const boat2=skiff.clone();boat2.position.set(-1.9,-.72,-11.6);boat2.rotation.y=.
 const ripple=[0,1,2].map(i=>{const m=new THREE.Mesh(new THREE.RingGeometry(.5,.54,40),new THREE.MeshBasicMaterial({color:0x8fb4c8,transparent:true,opacity:0,side:2,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.y=-.73;dock.add(m);return m});
 const him=group(.15,0,-13.2,dock);let himHead=null;
 box(.4,1.5,.26,0x60441f,0,.75,0,him);ball(.13,0xb08068,0,1.65,0,him);                               // пока модель грузится
+// одна загрузка на обе сцены: стоячий на причале и его копия, сидящая в лодке
 Assets.model('him2.glb',g=>{g.scene.traverse(o=>{if(!o.isMesh)return;o.geometry.computeVertexNormals();o.material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,emissive:0x0c0a08});o.frustumCulled=false});
+ const sat=g.scene.clone();sat.getObjectByName('body').visible=false;himHead2=sat.getObjectByName('head');himHead2.position.set(0,1.18,0);him2.add(sat);
  him.children.slice().forEach(o=>him.remove(o));g.scene.getObjectByName('sit').visible=false;himHead=g.scene.getObjectByName('head');himHead.position.set(0,1.5,0);him.add(g.scene)});
 function toDock(){stopMg();T.flash=1.4;x=DOCK;z=0;yaw=0;pitch=-.12;T.look=0;T.turn=0;him.rotation.y=Math.PI;setStep('pier');
  radio(M('Иди на свет. Под ноги гляди, за край не гляди.'))}
@@ -558,7 +560,8 @@ function begin(resume){
  if(['boat','bail','tar','knot'].includes(st)){start('shed');queue=[];setStep('boat')}
  else if(st==='out'){start('shed');queue=[];setStep('out')}
  else if(st==='pier'||st==='talk')toDock();
- else if(st==='sea'||st==='buoy')toSea();
+ else if(st==='sea')toSea();
+ else if(st==='buoy'){toSea();queue=[];show(null);atBuoy()}
  else start(st)}
 {let e='';try{e=localStorage.getItem('keeper3end')}catch(x){}const s=load();
  if(e==='light'||e==='dark')end3=e;else if(s&&s.end)end3=s.end;
@@ -622,4 +625,4 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  atmo(now);R.render(scene,cam)}
 requestAnimationFrame(loop);
 </script>
-<script src="pc.js?v=2"></script></body></html>
+<script src="pc.js?v=3"></script></body></html>

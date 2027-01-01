@@ -61,12 +61,12 @@ body.mg.scope #radio,body.mg.scope #mgh{z-index:3}
 <div id="menu"><h1>Смотритель</h1><div>Глава 3. Ночная смена</div>
 <div class="page" style="font-style:normal">Чай выпит. Матвеич ушёл спать, рация осталась. До шести утра маяк твой.</div>
 <button id="go" style="width:250px">Заступить на смену</button><button id="cont" style="width:250px;display:none"></button>
-<a href="/app/tea.html">Глава 2</a></div>
+<a href="/app/tea.html">Глава 2</a><a href="/app/pier.html">Сразу к главе 4</a></div>
 <div id="hud"></div><div id="arrow"><b>↑</b><span></span></div><div id="fade"></div>
 <div id="radio"><div class="rtop"><i class="led"></i><span id="who"></span><span class="bars"><b></b><b></b><b></b><b></b><b></b><b></b></span></div><div id="screen"></div><div id="rnext">дальше ▸</div></div>
 <div id="diary" class="page"></div><button id="act"></button><button id="act2">Погасить лампу</button><div id="meter"><i></i><b></b></div>
 <div id="bars"><i></i><i></i></div><div id="lids"><i></i><i></i></div><button id="skip">Пропустить ▸▸</button><div id="mgh"></div><div id="side"></div><button id="hold"></button><canvas id="pad" width="300" height="180"></canvas>
-<div id="end"><h1 id="etitle"></h1><p>Глава 3 пройдена.</p><p id="etext" style="max-width:320px"></p><a href="/app/pier.html">Глава 4. «Причал», часть 1 ▸</a><button id="again">Отстоять смену ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
+<div id="end"><h1 id="etitle"></h1><p>Глава 3 пройдена.</p><p id="etext" style="max-width:320px"></p><a href="/app/pier.html">Глава 4. «Причал» ▸</a><button id="again">Отстоять смену ещё раз</button><a href="/app/lighthouse.html">К главе 1</a></div>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="/app/atmo.js?v=1"></script>
@@ -476,4 +476,4 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  atmo(now);R.render(scene,cam)}
 requestAnimationFrame(loop);
 </script>
-<script src="pc.js?v=2"></script></body></html>
+<script src="pc.js?v=3"></script></body></html>
