@@ -1,0 +1,19 @@
+name: Скачать озвучку
+on:
+  push:
+    branches: [voice34]
+    paths: [.github/workflows/voice.yml, tools/fetch_voice.py]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/fetch_voice.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add webapp/voice
+          git diff --cached --quiet || git commit -m "Смотритель: записи озвучки в проект"
+          git push
