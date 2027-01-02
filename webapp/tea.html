@@ -51,6 +51,8 @@ a{color:#9db6c2;font-size:13px}
 #hold{position:fixed;left:50%;bottom:34px;width:180px;margin-left:-90px;height:70px;border-radius:35px;display:none;z-index:3;touch-action:none}#hold:active{background:#24424f}
 body.mg #radio{bottom:auto;top:128px}
 #perm{display:flex;flex-direction:column;gap:10px;max-width:300px;font-size:14px}
+/* телефон боком, мини-игры: рация в верхнем углу, не на предметах и не там, где водят пальцем */
+@media (orientation:landscape) and (max-height:520px){body.mg #radio,body.mg.low #radio{top:8px;bottom:auto;width:min(250px,30vw)}body.mg #mgh{left:270px;right:270px}}
 </style></head><body>
 <div id="menu"><h1>Смотритель</h1><div>Глава 2. Чай</div>
 <div id="perm"><div class="page" style="font-style:normal">Матвеич может <b>писать тебе в личку</b>, когда тебя нет в игре. Это часть истории: не больше трёх сообщений в день, ночью тишина, отключается кнопкой под любым сообщением или командой /uvolitsya.</div>
